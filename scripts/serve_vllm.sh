@@ -27,7 +27,7 @@ REV_ARGS=()
 if [ "$REVISION" = "TODO" ]; then
   echo "[cảnh báo] $GROUP.$ROLE chưa có revision trong configs/models.yaml: điền commit hash HF trước khi chạy thật" >&2
 else
-  REV_ARGS=(--revision "$REVISION")
+  REV_ARGS=(--revision "$REVISION" --tokenizer-revision "$REVISION")   # tokenizer pinned too
 fi
 echo "vllm serve $HF_ID port $PORT (vllm $(python -c 'import vllm; print(vllm.__version__)' 2>/dev/null || echo '?'))"
 # --enable-prefix-caching: hướng dẫn dài của rubric đặt ở đầu prompt, báo cáo ở cuối -> dùng lại prefix

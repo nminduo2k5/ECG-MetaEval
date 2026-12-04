@@ -3,7 +3,8 @@
 approved: "đã duyệt ngày 03/12/2026"
 
 # --- Ngưỡng chẩn đoán (đề cương mục 3.5; đối chiếu AHA/ACCF/HRS 2009 phần III, IV) ---
-# TODO(04/12): ghi số trang của văn bản AHA/ACCF/HRS 2009 vào trường source.
+# TODO(04/12): ghi số trang của văn bản AHA/ACCF/HRS 2009 vào trường source (cần PDF tải bằng trình duyệt vào
+# refs/aha_ecg/; trang chính thức chặn công cụ tự động). PR và HR có thể không thuộc phần III: xem RULES.md mục 4.
 diagnostic_thresholds:
   PR:
     upper: 200          # ms, block AV độ 1
@@ -15,7 +16,7 @@ diagnostic_thresholds:
     upper: 500          # ms, phân tích chính (không phụ thuộc giới)
     upper_male: 450     # phân tích phụ
     upper_female: 460   # phân tích phụ
-    source: "AHA/ACCF/HRS 2009 phần IV, tr. __"
+    source: "> 500: Drew BJ et al. Circulation 2010;121:1047-1060 (doi 10.1161/CIRCULATIONAHA.109.192704), 'For both males and females, a QTc >500 ms is considered highly abnormal.'; 450/460: AHA/ACCF/HRS 2009 phần IV, tr. __"
   AXIS:
     lower: -30          # độ, lệch trái
     upper: 90           # độ, lệch phải

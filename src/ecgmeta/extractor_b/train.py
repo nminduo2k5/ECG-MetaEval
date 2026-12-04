@@ -88,7 +88,10 @@ def _train(texts: list[str], labels: list[set[str]], label_names: list[str], out
     from transformers import AutoModelForSequenceClassification, AutoTokenizer, get_linear_schedule_with_warmup
 
     torch.manual_seed(seed)
-    base = models()["encoders"]["bert_biomed"]["hf_id"]
+    from ..hf_pin import local_snapshot
+
+    enc = models()["encoders"]["bert_biomed"]
+    base = local_snapshot(enc["hf_id"], enc.get("revision"))     # pinned commit, not the latest files
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     tok = AutoTokenizer.from_pretrained(base)
     model = AutoModelForSequenceClassification.from_pretrained(
@@ -152,7 +155,7 @@ def _train(texts: list[str], labels: list[set[str]], label_names: list[str], out
     pred = P >= T
     tp = float((pred & (Y == 1)).sum())
     micro_f1 = 2 * tp / max(1.0, float(pred.sum() + Y.sum()))
-    info = {"base_model": base, "epochs": epochs, "lr": lr, "n_train": len(texts), "n_val": len(val_texts),
+    info = {"base_model": enc["hf_id"], "base_revision": enc.get("revision"), "epochs": epochs, "lr": lr, "n_train": len(texts), "n_val": len(val_texts),
             "n_labels": len(label_names), "val_micro_f1": round(micro_f1, 4),
             "created": dt.datetime.now().isoformat(timespec="seconds"), "seed": seed}
     (out_dir / "train_info.json").write_text(json.dumps(info, indent=1))

@@ -13,6 +13,7 @@ class _BERTScore(Metric):
     def __init__(self, batch_size: int = 64, device: str | None = None) -> None:
         enc = models()["encoders"][self.encoder_key]
         self.model_type = enc["hf_id"]
+        self.revision = enc.get("revision")
         self.num_layers = int(enc["bertscore_num_layers"])
         self.batch_size = batch_size
         self.device = device
@@ -23,14 +24,17 @@ class _BERTScore(Metric):
         if self._scorer is None:
             from bert_score import BERTScorer
 
-            self._scorer = BERTScorer(model_type=self.model_type, num_layers=self.num_layers,
+            from ..hf_pin import local_snapshot
+
+            # local snapshot of the pinned commit (bert-score itself cannot take a revision)
+            self._scorer = BERTScorer(model_type=local_snapshot(self.model_type, self.revision), num_layers=self.num_layers,
                                       batch_size=self.batch_size, device=self.device, rescale_with_baseline=False)
         return self._scorer
 
     def config(self):
         import bert_score
 
-        return {"model_type": self.model_type, "num_layers": self.num_layers, "rescale_with_baseline": False,
+        return {"model_type": self.model_type, "revision": self.revision, "num_layers": self.num_layers, "rescale_with_baseline": False,
                 "bert_score": bert_score.__version__, "score": "F1"}
 
     def score_batch(self, candidates, references):

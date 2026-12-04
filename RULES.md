@@ -83,11 +83,23 @@ Theo đề cương mục 3.5, đối chiếu AHA/ACCF/HRS 2009 phần III và IV
 |---|---|---|---|
 | PR | > 200 ms | Block AV độ 1 | AHA/ACCF/HRS 2009 phần III, tr. __ |
 | QRS | ≥ 120 ms | QRS rộng / block nhánh | phần III, tr. __ |
-| QTc | > 500 ms (phân tích chính, không phụ thuộc giới); 450 ms nam / 460 ms nữ (phân tích phụ) | | phần IV, tr. __ |
+| QTc | > 500 ms (phân tích chính, không phụ thuộc giới); 450 ms nam / 460 ms nữ (phân tích phụ) | | > 500 ms: Drew 2010 (đã kiểm, xem dưới); 450/460: phần IV, tr. __ |
 | Trục | < −30° và > +90° | Lệch trái / lệch phải | phần III, tr. __ |
 | Nhịp tim | < 60 và > 100 bpm | Chậm / nhanh | phần III, tr. __ |
 
 > **Giá trị tạm:** còn thiếu số trang. Sẽ điền từ văn bản AHA/ACCF/HRS 2009 phần III và IV trước khi gắn tag (04/12).
+>
+> Tra cứu ngày 04/12:
+> - **Chưa đọc được văn bản gốc.** ahajournals.org và jacc.org trả lỗi 403 cho công cụ tự động, và văn bản không có bản truy cập mở (Unpaywall: closed). Không điền số trang nào khi chưa thấy trang thật. Cần tải PDF bằng trình duyệt vào `refs/aha_ecg/` (thư mục không đưa vào git) để trích câu và số trang.
+> - **Khoảng trang cả bài (đã kiểm qua Europe PMC / PubMed):**
+>   - phần III (Surawicz 2009): Circulation 2009;119:e235–e240, JACC 2009;53:976–981;
+>   - phần IV (Rautaharju 2009): Circulation 2009;119:e241–e250, JACC 2009;53:982–991;
+>   - phần I (Kligfield 2007): Circulation 2007;115:1306–1324;
+>   - phần II (Mason 2007): Circulation 2007;115:1325–1332.
+> - **Có thể ghi sai phần:** phần III chỉ bàn rối loạn dẫn truyền *trong thất* (thời gian QRS, block nhánh / phân nhánh, tiền kích thích). PR > 200 ms là dẫn truyền nhĩ–thất, còn ngưỡng nhịp tim không phải rối loạn dẫn truyền, nên hai dòng này có thể không nằm ở phần III. Cần kiểm ở phần I/II khi có PDF; ngưỡng không đổi, chỉ có thể đổi nguồn.
+> - **QTc > 500 ms có nguồn đã kiểm**, nằm ngoài loạt chuẩn hóa: Drew BJ và cs. *Prevention of Torsade de Pointes in Hospital Settings* (AHA/ACCF scientific statement). Circulation 2010;121:1047–1060, doi 10.1161/CIRCULATIONAHA.109.192704, mục "Definition of Prolonged QT Interval".
+>   - Nguyên văn: "For both males and females, a QTc >500 ms is considered highly abnormal."
+>   - Cùng mục đó định nghĩa QTc kéo dài theo bách phân vị 99, tức 470 ms nam / 480 ms nữ: "Approximate 99th percentile QTc values for otherwise healthy postpubertal individuals are 470 ms for males and 480 ms for females". Mốc này khác 450/460 của phân tích phụ. Ngưỡng phân tích phụ giữ 450/460 như đã duyệt, chờ kiểm lại câu trong phần IV.
 
 ## 5. Dung sai đo (L0)
 
@@ -205,7 +217,7 @@ JSON hỏng thì thử lại 1 lần. Nếu vẫn hỏng, tính như "không ph�
 | 2 | ROUGE-L | Chữ | `rouge-score==0.1.2`, `RougeScorer(['rougeL'])` mặc định (không stemmer), `fmeasure` |
 | 3 | METEOR | Chữ | `nltk.translate.meteor_score` |
 | 4 | CIDEr-D | Chữ | Cài đặt CIDEr-D (σ = 6, n = 4), IDF trên toàn tập tham chiếu (ECGErr, MIMIC, E7) |
-| 5 | BERTScore | Nhúng | BiomedBERT (`microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext`), layer 12, F1; `xlm-roberta-large` (layer 17) cho E8 |
+| 5 | BERTScore | Nhúng | BiomedBERT (`microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext`), layer 12, F1; `FacebookAI/xlm-roberta-large` (layer 17) cho E8 |
 | 6 | SCP-label F1 | Nhãn | Bộ trích B → F1 giữa tập mã |
 | 7 | F1-ECGBERT (bản tái tạo nếu không có trọng số gốc) | Nhãn | 4 đầu superclass/subclass/rhythm/form |
 | 8 | CE-F1 kiểu ECG-Chat (bản tái tạo) | Nhãn | LLM gán nhãn Disease/Form/Rhythm cho cả hai báo cáo → F1 |
@@ -213,7 +225,7 @@ JSON hỏng thì thử lại 1 lần. Nếu vẫn hỏng, tính như "không ph�
 | 10 | Rubric Grounded ECG Understanding (GEM, ECG-R1) | Judge ECG | Chỉ tiêu chí áp được cho so sánh hai báo cáo |
 | 11 | Judge DeepECG-Tok (bản tái tạo) | Judge ECG | identified/(identified+missed+hallucinated); từ điển SCP; HR ±5 bpm, PR/QT ±20 ms |
 | 12 | Rubric ECG-LLM | Judge ECG | Correctness/completeness/specificity thang 0–2 |
-| 13 | GREEN | Chuyển từ X-quang | `StanfordAIMI/GREEN-radllama2-7b` |
+| 13 | GREEN | Chuyển từ X-quang | `StanfordAIMI/GREEN-RadLlama2-7b` |
 | 14 | CRIMSON (bản tái tạo nếu chưa công khai) | Chuyển từ X-quang | Theo mô tả bài, backbone chính |
 | 15 | RaTEScore | Chuyển từ X-quang | Gói công khai của tác giả |
 | 16 | Struct-Rule | Luật | Bộ trích B + regex số đo + bảng luật; trọng số mục 7 |
@@ -227,7 +239,8 @@ Metric tái tạo luôn mang chữ **"bản tái tạo"** trong mọi bảng và
 
 - ~8B full precision: Qwen3-8B, là backbone chính.
 - ~14B 8-bit: Qwen3-14B FP8. So mức nén với Qwen3-14B 4-bit (AWQ).
-- ~30B 4-bit: Qwen3-30B-A3B AWQ.
+- ~30B 4-bit: Qwen3-30B-A3B, bản GPTQ-Int4 chính thức của Qwen (`Qwen/Qwen3-30B-A3B-GPTQ-Int4`). Cùng thế hệ Qwen3 (04/2025) với 8B / 14B. Qwen không phát hành bản AWQ của 30B-A3B.
+- Phiên bản (commit Hugging Face) của mọi mô hình ghi trong `configs/models.yaml`, tra ngày 04/12. Mô hình chạy qua vLLM nhận `--revision` và `--tokenizer-revision`; mô hình nạp trong Python (BERTScore, bộ B, GREEN) nạp từ snapshot của đúng commit đó (`src/ecgmeta/hf_pin.py`).
 - MedGemma 27B 4-bit.
 
 **Mô hình viết lại** phải khác họ với mọi judge: Llama-3.1-8B-Instruct. Họ thứ ba (~10% bộ ba, để kiểm tra hiệu ứng tự ưu tiên): Mistral-7B-Instruct-v0.3.

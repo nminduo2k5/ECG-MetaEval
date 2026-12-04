@@ -31,9 +31,13 @@ class GREENMetric(Metric):
         if self._m is None:
             from green_score import GREEN  # type: ignore
 
+            from ..hf_pin import local_snapshot
+
             out_dir = PATHS.raw_dir / "green" / "_pkg"
             out_dir.mkdir(parents=True, exist_ok=True)
-            self._m = GREEN(self.model_name, output_dir=str(out_dir))
+            # GREEN loads with from_pretrained(model_name): a local snapshot of the pinned commit works the same
+            rev = models()["transfer_metrics"]["green"].get("revision")
+            self._m = GREEN(local_snapshot(self.model_name, rev), output_dir=str(out_dir))
         res = self._m(list(references), list(candidates))
         # README: mean, std, green_score_list, summary, result_df = green_scorer(refs, hyps)
         scores = res[2]

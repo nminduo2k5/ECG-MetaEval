@@ -1,6 +1,9 @@
 # Tên + phiên bản + mức nén từng mô hình (mục 2.4, 6.2).
-# TODO(03/12): kiểm tra phiên bản mới nhất trên Hugging Face, điền `revision` (commit hash HF)
-# và ghi lại vào đây trước khi chạy. Mọi lần chạy đều ghi model + revision vào outputs/runs.csv.
+# `revision` = commit hash trên Hugging Face, tra qua API ngày 04/12/2026 (bản mới nhất lúc đó). vLLM nhận
+# `--revision` (scripts/serve_vllm.sh); mô hình nạp trong Python (BERTScore, bộ B, GREEN) nạp từ snapshot của đúng
+# commit đó (src/ecgmeta/hf_pin.py). Mọi lần chạy đều ghi model + revision vào outputs/runs.csv.
+# Mô hình bị khóa (gated) phải xin quyền trên HF bằng tài khoản dùng ở máy GPU: Llama 3.1 duyệt TAY (xin sớm),
+# MedGemma duyệt tự động sau khi đồng ý điều khoản.
 #
 # Quy tắc họ mô hình (đề cương): mô hình viết lại phải KHÁC HỌ với mọi backbone judge.
 #   judge: Qwen (8B, 14B, 30B) + Gemma (MedGemma 27B) -> viết lại: Llama; họ thứ ba: Mistral.
@@ -19,35 +22,37 @@ judges:
   main:                     # backbone chính (~8B, full precision) — luồng A
     family: qwen
     hf_id: Qwen/Qwen3-8B
-    revision: TODO
+    revision: b968826d9c46dd6066d109eabc6255188de91218
     quantization: none
     dtype: bfloat16
     extra_args: []
   q14b_8bit:
     family: qwen
     hf_id: Qwen/Qwen3-14B
-    revision: TODO
+    revision: 40c069824f4251a91eefaf281ebe4c544efd3e18
     quantization: fp8        # 8-bit; nếu GPU không hỗ trợ fp8, dùng bản GPTQ-Int8
     dtype: auto
     extra_args: ["--quantization", "fp8"]
   q14b_4bit:                # cùng mô hình ở mức nén khác — đo "ảnh hưởng mức nén" (E5)
     family: qwen
     hf_id: Qwen/Qwen3-14B-AWQ
-    revision: TODO
+    revision: 31c69efc29464b6bb0aee1398b5a7b50a99340c3
     quantization: awq
     dtype: auto
     extra_args: ["--quantization", "awq"]
   q30b_4bit:
     family: qwen
-    hf_id: Qwen/Qwen3-30B-A3B-Instruct-2507-AWQ   # TODO: chọn bản AWQ/GPTQ 4-bit chính thức hoặc cộng đồng
-    revision: TODO
-    quantization: awq
+    # Bản 4-bit CHÍNH THỨC của Qwen, cùng thế hệ Qwen3 (04/2025) với 8B / 14B: E5 so theo cỡ mô hình không lẫn
+    # khác biệt đợt phát hành. (Qwen không phát hành bản AWQ của Qwen3-30B-A3B-Instruct-2507; tên cũ không tồn tại.)
+    hf_id: Qwen/Qwen3-30B-A3B-GPTQ-Int4
+    revision: 9b534e4318b7ebc3c961a839f13eb18b1833f441
+    quantization: gptq
     dtype: auto
-    extra_args: ["--quantization", "awq"]
+    extra_args: []           # vLLM tự nhận GPTQ từ config và chọn kernel gptq_marlin
   medgemma27b_4bit:
     family: gemma
-    hf_id: google/medgemma-27b-text-it            # TODO: bản 4-bit (AWQ/GPTQ/bnb) phù hợp vLLM
-    revision: TODO
+    hf_id: google/medgemma-27b-text-it            # nén 4-bit lúc nạp bằng bitsandbytes (không có bản 4-bit chính thức)
+    revision: 5b667cf2ddcf064085bc90952edb35a0edbfb79c
     quantization: bitsandbytes
     dtype: auto
     extra_args: ["--quantization", "bitsandbytes"]
@@ -61,15 +66,15 @@ e5_repeats: 3
 rewriters:
   main:
     family: llama
-    hf_id: meta-llama/Llama-3.1-8B-Instruct
-    revision: TODO
+    hf_id: meta-llama/Llama-3.1-8B-Instruct      # gated: duyệt tay
+    revision: 0e9e39f249a16976918f6564b8830bc894c89659
     temperature: 0.7
     top_p: 0.95
     max_tokens: 512
   third_family:              # ~10% bộ ba, kiểm tra hiệu ứng tự ưu tiên
     family: mistral
     hf_id: mistralai/Mistral-7B-Instruct-v0.3
-    revision: TODO
+    revision: c170c708c41dac9275d15a8fff4eca08d52bab71
     temperature: 0.7
     top_p: 0.95
     max_tokens: 512
@@ -78,17 +83,17 @@ rewriters:
 encoders:
   bert_biomed:
     hf_id: microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext
-    revision: TODO
+    revision: e1354b7a3a09615f6aba48dfad4b7a613eef7062
     bertscore_num_layers: 12     # TODO: ghi layer đã chọn (bert-score không có baseline cho mô hình này)
   xlmr:
-    hf_id: xlm-roberta-large
-    revision: TODO
+    hf_id: FacebookAI/xlm-roberta-large           # tên chuẩn (xlm-roberta-large chỉ là tên chuyển hướng)
+    revision: c23d21b0620b635a76227c604d44e43a9f0ee389
     bertscore_num_layers: 17     # mặc định của bert-score cho xlm-roberta-large
 
 transfer_metrics:
   green:
-    hf_id: StanfordAIMI/GREEN-radllama2-7b
-    revision: TODO
+    hf_id: StanfordAIMI/GREEN-RadLlama2-7b       # đúng chữ hoa / thường trên HF
+    revision: 832389d56bbd45a36bbd61dfa4f0be76e99f1dad
     package: green_score         # pip install green-score (kiểm tra tên gói trên PyPI/GitHub)
   ratescore:
     package: RaTEScore           # pip install RaTEScore
@@ -101,7 +106,7 @@ report_generators:
   PULSE-7B:
     hf_id: PULSE-ECG/PULSE-7B
     repo: https://github.com/AIMedLab/PULSE
-    revision: TODO
+    revision: 3b497b425ade2717f76ba0b14202823b83668011
     input: image                 # ảnh ECG 12 chuyển đạo
     adapter: openai_vision       # openai_vision | command
     sampling_rate: 500
@@ -127,7 +132,7 @@ report_generators:
     trained_on_ptbxl_folds: TODO
   fallback_medgemma:            # thay thế nếu một mô hình đã thấy fold 10 hoặc không chạy trên 24 GB
     hf_id: google/medgemma-4b-it
-    revision: TODO
+    revision: 290cda5eeccbee130f987c4ad74a59ae6f196408
     input: image
     adapter: openai_vision
     prompt: "Write the ECG report (rhythm, rate, intervals, axis, conduction, ischemia/infarction, other findings) for this 12-lead ECG."

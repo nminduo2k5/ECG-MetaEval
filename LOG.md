@@ -61,7 +61,19 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - Mọi tệp trong `ecgerr/` ghi qua `src/ecgmeta/ecgerr/outputs.py`, tự lưu bản cũ vào `ecgerr/archive/<thời điểm>/` (luật vàng 3).
   - `07_ecgerr.py pilot` / `report` in bảng tỷ lệ giữ lại tạm khi phần LLM chưa xong. Ô LLM ghi là "chờ GPU".
   - Chưa chạy `finalize` cho chạy thử, vì cần phần LLM từ máy GPU.
+- **Phiên bản mô hình (mục 2.4)**:
+  - Tra commit Hugging Face của 14 mô hình qua API công khai và điền vào `configs/models.yaml`. Còn GEM và ECG-R1-8B chờ xác định đúng ID (kiểm tra 3).
+  - `Qwen/Qwen3-30B-A3B-Instruct-2507-AWQ` không tồn tại trên HF. Chọn bản 4-bit chính thức `Qwen/Qwen3-30B-A3B-GPTQ-Int4`, cùng thế hệ Qwen3 với 8B / 14B.
+  - Sửa ID: `StanfordAIMI/GREEN-RadLlama2-7b` (chữ hoa / thường), `FacebookAI/xlm-roberta-large` (tên chuẩn).
+  - Phát hiện: BERTScore, bộ B và GREEN nạp mô hình theo tên nên luôn lấy bản mới nhất, và revision điền vào bị bỏ qua. Đã sửa bằng `src/ecgmeta/hf_pin.py`: nạp từ snapshot của đúng commit, chỉ tải trọng số PyTorch (xlm-roberta-large 2,26 GB thay vì 11,24 GB). vLLM ghim thêm `--tokenizer-revision`.
+  - Llama-3.1-8B-Instruct bị khóa duyệt TAY: phải xin quyền trên HF sớm bằng tài khoản của máy GPU. MedGemma tự duyệt sau khi đồng ý điều khoản.
+- **Số trang AHA/ACCF/HRS 2009**: chưa điền được. Trang chính thức chặn công cụ tự động và văn bản không có bản truy cập mở.
+  - Đã ghi khoảng trang cả bài vào `RULES.md` mục 4.
+  - Phần III chỉ bàn dẫn truyền trong thất, nên PR > 200 ms và ngưỡng nhịp tim có thể không thuộc phần III; cần kiểm.
+  - Nguồn đã kiểm cho QTc > 500 ms: Drew 2010 (Circulation 121:1047–1060). Văn bản này định nghĩa QTc kéo dài là 470 ms nam / 480 ms nữ (bách phân vị 99), khác 450/460 của phân tích phụ.
+  - Cần tải 4 PDF bằng trình duyệt vào `refs/aha_ecg/`.
 - **Còn phải làm trước khi gắn tag `rules-frozen`**:
+  - Tải PDF AHA/ACCF/HRS phần I–IV vào `refs/aha_ecg/` (để trích câu và số trang).
   - Lọc tay 70 câu của `annotations/bank_review.csv` (cột `keep` = 1/0).
   - 🖥️ Phần LLM của chạy thử: `07b_rewrite.py --tag _pilot --role main` và `--role third_family`, rồi `07_ecgerr.py finalize --tag _pilot`.
     - Nếu ô LLM nào dưới 80%, sửa prompt trên dev và ghi trước / sau vào đây.
