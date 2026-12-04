@@ -1,0 +1,115 @@
+# Ngưỡng chẩn đoán, dung sai đo, ánh xạ L-mức -> mức nghiêm trọng, trọng số, công thức điểm.
+# Các giá trị đề xuất đã được thầy duyệt ngày 03/12/2026 (xem RULES.md).
+approved: "đã duyệt ngày 03/12/2026"
+
+# --- Ngưỡng chẩn đoán (đề cương mục 3.5; đối chiếu AHA/ACCF/HRS 2009 phần III, IV) ---
+# TODO(04/12): ghi số trang của văn bản AHA/ACCF/HRS 2009 vào trường source.
+diagnostic_thresholds:
+  PR:
+    upper: 200          # ms, block AV độ 1
+    source: "AHA/ACCF/HRS 2009 phần III, tr. __"
+  QRS:
+    upper: 120          # ms, QRS rộng / block nhánh
+    source: "AHA/ACCF/HRS 2009 phần III, tr. __"
+  QTc:
+    upper: 500          # ms, phân tích chính (không phụ thuộc giới)
+    upper_male: 450     # phân tích phụ
+    upper_female: 460   # phân tích phụ
+    source: "AHA/ACCF/HRS 2009 phần IV, tr. __"
+  AXIS:
+    lower: -30          # độ, lệch trái
+    upper: 90           # độ, lệch phải
+    source: "AHA/ACCF/HRS 2009 phần III, tr. __"
+  HR:
+    lower: 60           # bpm, nhịp chậm
+    upper: 100          # bpm, nhịp nhanh
+    source: "AHA/ACCF/HRS 2009 phần III, tr. __"
+
+# --- Dung sai đo (L0) ---
+tolerances:
+  PR: 10      # ms, IEC 60601-2-25 (trích lại arXiv 1805.05913)
+  QRS: 10     # ms, IEC 60601-2-25
+  QT: 25      # ms, IEC 60601-2-25
+  QTc: 25     # ms, IEC 60601-2-25
+  HR: 5       # bpm, đề xuất theo DeepECG-Tok — đã duyệt 03/12/2026
+  AXIS: 15    # độ, đề xuất — đã duyệt 03/12/2026
+
+# Dung sai dùng khi kiểm tra 12SL vs Uni-G (Kiểm tra 1, mục 3)
+agreement_tolerances:
+  PR: 10
+  QRS: 10
+  QT: 25
+  QTc: 25
+  HR: 5
+  AXIS: 15
+
+# Quyết định của Kiểm tra 1: trường có < min_agreement ECG khớp sẽ bị bỏ khỏi E4.
+min_agreement: 0.70
+
+# --- Sinh L0/L1/L2 (mục 5.2) ---
+# deltas: độ lệch cho cặp L1-L2 (đều > dung sai); l0_deltas: |d| <= dung sai.
+level_design:
+  PR:
+    deltas: [15, 20, 25, 30, 40]
+    l0_deltas: [5, 8, 10]
+    directions: [up]            # vượt 200 ms từ dưới lên
+  QRS:
+    deltas: [15, 20, 25, 30, 40]
+    l0_deltas: [5, 8, 10]
+    directions: [up]            # vượt 120 ms từ dưới lên
+  QTc:
+    deltas: [30, 40, 50, 60, 80]
+    l0_deltas: [10, 15, 20, 25]
+    directions: [up]            # vượt 500 ms từ dưới lên (phân tích chính)
+  AXIS:
+    deltas: [20, 30, 40, 50, 60]
+    l0_deltas: [5, 10, 15]
+    directions: [up, down]      # vượt +90 lên trên; vượt -30 xuống dưới
+  HR:
+    deltas: [8, 10, 15, 20, 25]
+    l0_deltas: [2, 3, 5]
+    directions: [up, down]      # vượt 100 lên trên; vượt 60 xuống dưới
+
+# Khoảng giá trị hợp lý (lọc số đo vô lý, kể cả giá trị canh 29999 của MIMIC)
+plausible_ranges:
+  HR: [20, 250]
+  PR: [60, 400]
+  QRS: [40, 250]
+  QT: [200, 700]
+  QTc: [250, 700]
+  AXIS: [-180, 180]
+
+# --- Mức nghiêm trọng cho lỗi số đo (E3) — đã duyệt 03/12/2026 ---
+measurement_severity:
+  L0: none            # không phải lỗi, báo cáo riêng
+  L1: minor
+  L2: significant
+  QTc_L2_above_500: critical
+
+# --- Trọng số + công thức điểm (dùng chung Struct-Rule và ECGJudge) — đã duyệt 03/12/2026 ---
+severity_weights:
+  critical: 3
+  significant: 2
+  minor: 1
+  none: 0
+score_formula: "1 - W / (W + K)"   # W = tổng trọng số lỗi
+score_K: 3
+
+# --- FAR (mục 4.2) — đã duyệt 03/12/2026 ---
+far:
+  # delta_metric = far_fraction * median(score(C+,R) - score(C-,R)) trên lỗi significant, ECG dev
+  fraction_of_median_significant_drop: 0.5
+  reference_severity: significant
+  reference_split: dev
+
+# --- Quy tắc quyết định (đề cương mục 7.3) ---
+decision:
+  dp_min: 0.8
+  far_max: 0.1
+  dp_sensitivity: [0.7, 0.9]
+  h6_margin: 0.05
+  h7a_equivalence_margin: 0.02
+  tost_ci: 0.90
+  bootstrap_n: 1000
+  bootstrap_seed: 20261204
+  h8_rank_tau_min: 0.6

@@ -1,0 +1,168 @@
+# Taxonomy 13 loại lỗi (đề cương mục 6.1).
+#
+# QUAN TRỌNG (trước khi commit RULES.md ngày 04/12):
+#   Cột `split` của 3 loại đã được đề cương xếp: omission -> dev, certainty -> heldout, hr -> dev.
+#   10 loại còn lại ở đây là ĐỀ XUẤT TẠM của code. Phải chép nguyên từ bảng 6.1 của đề cương
+#   rồi đổi `split_source` thành "đề cương 6.1". Script scripts/04_freeze_rules.py sẽ từ chối
+#   đóng băng nếu còn split_source: TODO.
+#   Tương tự cho `severity` (mức nghiêm trọng mặc định của lỗi chẩn đoán).
+#
+# severity: critical | significant | minor. Lỗi số đo: severity theo L-mức (thresholds.yaml).
+# severity_alt: thứ tự mức nghiêm trọng thay thế cho phân tích bền vững của E3.
+
+error_types:
+  rhythm_sub:
+    name_vi: Thay nhịp
+    family: diagnostic
+    split: dev
+    split_source: TODO
+    severity: critical
+    severity_alt: significant
+    severity_source: TODO
+  bbb_swap:
+    name_vi: Sai block nhánh
+    family: diagnostic
+    split: heldout
+    split_source: TODO
+    severity: significant
+    severity_alt: significant
+    severity_source: TODO
+  avb_grade:
+    name_vi: Sai mức block AV
+    family: diagnostic
+    split: dev
+    split_source: TODO
+    severity: critical
+    severity_alt: critical
+    severity_source: TODO
+  mi_location:
+    name_vi: Sai vùng nhồi máu
+    family: diagnostic
+    split: heldout
+    split_source: TODO
+    severity: significant
+    severity_alt: minor
+    severity_source: TODO
+  omission:
+    name_vi: Bỏ sót
+    family: diagnostic
+    split: dev
+    split_source: "đề cương 6.1 (đề xuất xếp dev)"
+    severity: critical
+    severity_alt: significant
+    severity_source: TODO
+  fabrication:
+    name_vi: Bịa
+    family: diagnostic
+    split: heldout
+    split_source: TODO
+    severity: significant
+    severity_alt: critical
+    severity_source: TODO
+  negation:
+    name_vi: Phủ định
+    family: diagnostic
+    split: dev
+    split_source: TODO
+    severity: critical
+    severity_alt: critical
+    severity_source: TODO
+  certainty:
+    name_vi: Mức độ chắc chắn
+    family: diagnostic
+    split: heldout
+    split_source: "đề cương 6.1 (đề xuất xếp held-out)"
+    severity: minor
+    severity_alt: minor
+    severity_source: TODO
+  interval:
+    name_vi: Sai QRS, PR
+    family: measurement
+    fields: [QRS, PR]
+    split: dev
+    split_source: TODO
+    severity: by_level
+    severity_alt: by_level
+  qtc:
+    name_vi: Sai QTc
+    family: measurement
+    fields: [QTc]
+    split: heldout
+    split_source: TODO
+    severity: by_level
+    severity_alt: by_level
+  axis:
+    name_vi: Sai trục
+    family: measurement
+    fields: [AXIS]
+    split: heldout
+    split_source: TODO
+    severity: by_level
+    severity_alt: by_level
+  hr:
+    name_vi: Sai nhịp tim
+    family: measurement
+    fields: [HR]
+    split: dev
+    split_source: "đề cương 6.1 (đề xuất xếp dev)"
+    severity: by_level
+    severity_alt: by_level
+  contradiction:
+    name_vi: Mâu thuẫn nội tại
+    family: consistency
+    split: heldout
+    split_source: TODO
+    severity: significant
+    severity_alt: minor
+    severity_source: TODO
+
+# Cặp thay thế cho từng phép biến đổi chẩn đoán (mục 5.2).
+transforms:
+  rhythm_sub:
+    pairs: [[SR, AFIB], [SR, AFLT], [SBRAD, AFIB], [STACH, AFIB], [AFIB, SR]]
+  bbb_swap:
+    pairs: [[CLBBB, CRBBB], [CRBBB, CLBBB], [ILBBB, IRBBB], [IRBBB, ILBBB]]
+  avb_grade:
+    pairs: [[1AVB, 3AVB], [1AVB, 2AVB], [2AVB, 3AVB], [3AVB, 1AVB]]
+  mi_location:
+    group: [IMI, AMI, ASMI, ALMI, ILMI, LMI, IPLMI, IPMI, PMI]
+  omission:
+    # Bỏ sót: ưu tiên mã MI (đề cương), sau đó các mã chẩn đoán khác nếu thiếu ECG.
+    primary_codes: [IMI, AMI, ASMI, ALMI, ILMI, LMI, IPLMI, IPMI, PMI]
+    secondary_codes: [LVH, RVH, CLBBB, CRBBB, 1AVB, LAFB, AFIB]
+  fabrication:
+    candidates: [LVH, CLBBB, AMI, IMI, AFIB, RVH, 1AVB]
+  negation:
+    # Phát biểu có thể phủ định: đổi có <-> không.
+    negatable: [STE_, STD_, QWAVE, INVT, LVH, PVC, PAC]
+  certainty:
+    buckets: [definite, probable, possible]
+  contradiction:
+    # Đổi một trường, cố ý KHÔNG chỉnh trường phụ thuộc.
+    variants:
+      - {to: AFIB, from_rhythm: [SR, SBRAD, STACH, SARRH], keep: PR}
+      - {to: CLBBB, requires_qrs_below: 120, keep: QRS}
+      - {to: CRBBB, requires_qrs_below: 120, keep: QRS}
+      - {to: 1AVB, requires_pr_at_most: 200, keep: PR}
+      - {to: STACH, from_rhythm: [SR], requires_hr_at_most: 100, keep: HR}
+      - {to: SBRAD, from_rhythm: [SR], requires_hr_at_least: 60, keep: HR}
+
+# Nhóm mã dùng chung cho Struct-Rule / ECGJudge (ghép "cùng nhóm, khác vị trí/mức").
+code_groups:
+  rhythm: [SR, AFIB, STACH, SARRH, SBRAD, PACE, SVARR, BIGU, AFLT, SVTAC, PSVT, TRIGU]
+  bbb: [CLBBB, CRBBB, ILBBB, IRBBB]
+  avb: [1AVB, 2AVB, 3AVB]
+  fascicular: [LAFB, LPFB]
+  mi: [IMI, AMI, ASMI, ALMI, ILMI, LMI, IPLMI, IPMI, PMI]
+  injury: [INJAS, INJAL, INJIN, INJLA, INJIL]
+  ischemia: [ISC_, ISCAL, ISCIN, ISCIL, ISCAS, ISCLA, ISCAN]
+  hypertrophy: [LVH, RVH, SEHYP, LAO/LAE, RAO/RAE, VCLVH, HVOLT]
+
+# Ánh xạ nhóm -> loại lỗi khi ứng viên có mã khác mã tham chiếu trong cùng nhóm.
+swap_group_error_type:
+  rhythm: rhythm_sub
+  bbb: bbb_swap
+  avb: avb_grade
+  mi: mi_location
+  injury: mi_location
+  ischemia: mi_location

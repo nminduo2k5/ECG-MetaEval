@@ -1,0 +1,133 @@
+# Tên + phiên bản + mức nén từng mô hình (mục 2.4, 6.2).
+# TODO(03/12): kiểm tra phiên bản mới nhất trên Hugging Face, điền `revision` (commit hash HF)
+# và ghi lại vào đây trước khi chạy. Mọi lần chạy đều ghi model + revision vào outputs/runs.csv.
+#
+# Quy tắc họ mô hình (đề cương): mô hình viết lại phải KHÁC HỌ với mọi backbone judge.
+#   judge: Qwen (8B, 14B, 30B) + Gemma (MedGemma 27B) -> viết lại: Llama; họ thứ ba: Mistral.
+
+vllm_defaults:
+  max_model_len: 8192
+  gpu_memory_utilization: 0.90
+  enable_prefix_caching: true
+  seed: 0
+  port: 8000
+  concurrency: 48           # số yêu cầu đồng thời gửi tới server
+  request_timeout_s: 600
+  structured_output: response_format   # response_format | guided_json | none
+
+judges:
+  main:                     # backbone chính (~8B, full precision) — luồng A
+    family: qwen
+    hf_id: Qwen/Qwen3-8B
+    revision: TODO
+    quantization: none
+    dtype: bfloat16
+    extra_args: []
+  q14b_8bit:
+    family: qwen
+    hf_id: Qwen/Qwen3-14B
+    revision: TODO
+    quantization: fp8        # 8-bit; nếu GPU không hỗ trợ fp8, dùng bản GPTQ-Int8
+    dtype: auto
+    extra_args: ["--quantization", "fp8"]
+  q14b_4bit:                # cùng mô hình ở mức nén khác — đo "ảnh hưởng mức nén" (E5)
+    family: qwen
+    hf_id: Qwen/Qwen3-14B-AWQ
+    revision: TODO
+    quantization: awq
+    dtype: auto
+    extra_args: ["--quantization", "awq"]
+  q30b_4bit:
+    family: qwen
+    hf_id: Qwen/Qwen3-30B-A3B-Instruct-2507-AWQ   # TODO: chọn bản AWQ/GPTQ 4-bit chính thức hoặc cộng đồng
+    revision: TODO
+    quantization: awq
+    dtype: auto
+    extra_args: ["--quantization", "awq"]
+  medgemma27b_4bit:
+    family: gemma
+    hf_id: google/medgemma-27b-text-it            # TODO: bản 4-bit (AWQ/GPTQ/bnb) phù hợp vLLM
+    revision: TODO
+    quantization: bitsandbytes
+    dtype: auto
+    extra_args: ["--quantization", "bitsandbytes"]
+
+# Cấu hình E5: 4 backbone chính + cấu hình so mức nén
+e5_backbones: [main, q14b_8bit, q30b_4bit, medgemma27b_4bit]
+e5_compression_pair: [q14b_8bit, q14b_4bit]
+e5_medical_vs_general: [medgemma27b_4bit, q30b_4bit]   # cùng cỡ ~27-30B
+e5_repeats: 3
+
+rewriters:
+  main:
+    family: llama
+    hf_id: meta-llama/Llama-3.1-8B-Instruct
+    revision: TODO
+    temperature: 0.7
+    top_p: 0.95
+    max_tokens: 512
+  third_family:              # ~10% bộ ba, kiểm tra hiệu ứng tự ưu tiên
+    family: mistral
+    hf_id: mistralai/Mistral-7B-Instruct-v0.3
+    revision: TODO
+    temperature: 0.7
+    top_p: 0.95
+    max_tokens: 512
+  third_family_fraction: 0.10
+
+encoders:
+  bert_biomed:
+    hf_id: microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext
+    revision: TODO
+    bertscore_num_layers: 12     # TODO: ghi layer đã chọn (bert-score không có baseline cho mô hình này)
+  xlmr:
+    hf_id: xlm-roberta-large
+    revision: TODO
+    bertscore_num_layers: 17     # mặc định của bert-score cho xlm-roberta-large
+
+transfer_metrics:
+  green:
+    hf_id: StanfordAIMI/GREEN-radllama2-7b
+    revision: TODO
+    package: green_score         # pip install green-score (kiểm tra tên gói trên PyPI/GitHub)
+  ratescore:
+    package: RaTEScore           # pip install RaTEScore
+  crimson:
+    status: reconstruction       # TODO: nếu mã/trọng số gốc đã công khai thì thay bằng bản gốc
+    backbone: main
+
+# Mô hình sinh báo cáo cho E7/E9 (luồng B). Đọc README từng repo để biết định dạng đầu vào.
+report_generators:
+  PULSE-7B:
+    hf_id: PULSE-ECG/PULSE-7B
+    repo: https://github.com/AIMedLab/PULSE
+    revision: TODO
+    input: image                 # ảnh ECG 12 chuyển đạo
+    adapter: openai_vision       # openai_vision | command
+    sampling_rate: 500
+    prompt: "Please generate a detailed report for this ECG image."   # TODO: lấy đúng prompt của repo
+    trained_on_ptbxl_folds: TODO # Kiểm tra 3: trích dẫn + số trang
+  GEM:
+    hf_id: LANSG/GEM             # TODO: kiểm tra id chính xác
+    repo: https://github.com/lanxiang1017/GEM
+    revision: TODO
+    input: image+timeseries
+    adapter: command
+    sampling_rate: 500
+    prompt: TODO
+    trained_on_ptbxl_folds: TODO
+  ECG-R1-8B:
+    hf_id: TODO
+    repo: TODO
+    revision: TODO
+    input: image
+    adapter: openai_vision
+    sampling_rate: 500
+    prompt: TODO
+    trained_on_ptbxl_folds: TODO
+  fallback_medgemma:            # thay thế nếu một mô hình đã thấy fold 10 hoặc không chạy trên 24 GB
+    hf_id: google/medgemma-4b-it
+    revision: TODO
+    input: image
+    adapter: openai_vision
+    prompt: "Write the ECG report (rhythm, rate, intervals, axis, conduction, ischemia/infarction, other findings) for this 12-lead ECG."

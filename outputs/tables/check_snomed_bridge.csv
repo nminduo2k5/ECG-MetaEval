@@ -1,0 +1,185 @@
+acronym,full_text,n_fit_ecgs,label,reason,candidates,cooccurrence,checker_a
+$SABCOND,aberrant conduction,110,unknown,no SNOMED id,,,
+$SAND,and,141,modifier,modifier,,,
+$SCAPTUR,sinus/atrial capture,2,unknown,no SNOMED id,,,
+$SFUS,fusion complexes,95,no_scp,no_scp,,,
+$SIVR,Idioventricular rhythm,2,no_scp,no_scp,,,
+$SOR,or,17,modifier,modifier,,,
+$SRETC,with retrograde conduction,9,unknown,no SNOMED id,,,
+$SWITH,with,742,modifier,modifier,,,
+$SWQR,Wide QRS rhythm,23,no_scp,no_scp,,,
+2,with repolarization abnormality,0,unknown,no SNOMED id,,,
+2ST,,649,unknown,no SNOMED id,,,
+AB,Abnormal ECG,9315,no_scp,no_scp,,,
+ABER,with premature ventricular or aberrantly conducted complexes,227,PVC,ok,PVC,0.586,
+ABR,Otherwise normal ECG,2001,NORM,ok,NORM,0.813,NORM
+AC,", possibly acute",103,modifier,modifier,,,
+ACCEL,Accelerated,58,unknown,low:PAC(0.02),"PAC,SVARR",,
+AFB,Left anterior fascicular block,422,LAFB,ok,"2AVB,IVCD,LAFB",0.855,LAFB
+AFIB,Atrial fibrillation,1130,AFIB,ok,"AFIB,SVARR",0.939,AFIB
+AINJ,Anterior injury pattern,1,unknown,"tie:INJAL,INJAS,INJIL,INJIN,INJLA","INJAL,INJAS,INJIL,INJIN,INJLA",,
+AIOHAI,"ST elevation, consider anterior injury or acute infarct",10,unknown,"tie:ISCAN,ISCAS","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,LMI,PMI",,STE_
+ALIHAI,"ST elevation, consider anterolateral injury or acute infarct",0,unknown,"tie:ISCAN,ISCAS,ISCLA","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,LMI,PMI",,STE_
+ALINJ,Anterolateral injury pattern,1,unknown,"tie:INJAL,INJAS,INJIL,INJIN,INJLA","INJAL,INJAS,INJIL,INJIN,INJLA",,
+ALMI,Anterolateral infarct,139,ALMI,ok,"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",0.496,ALMI
+ALMI;AC,Anterolateral infarct,0,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,ALMI
+ALMI;AU,Anterolateral infarct,0,unknown,low:ALMI(0.00),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,ALMI
+ALT,"T wave abnormality, consider anterolateral ischemia",180,unknown,"tie:ISCAN,ISCAS,ISCLA,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCAL,TAB_"
+AMI,Anterior infarct,514,unknown,low:AMI(0.00),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,AMI
+AMI;AC,Anterior infarct,0,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,AMI
+AMI;AU,Anterior infarct,0,unknown,low:AMI(0.00),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,AMI
+APCX,atrial-paced complexes,2,PACE,ok,PACE,0.5,
+APR,Atrial-paced rhythm,4,PACE,ok,PACE,1.0,PACE
+ARM,"*** Suspect arm lead reversal, interpretation assumes no reversal",19,no_scp,no_scp,,,
+ASBINJ,"Marked ST abnormality, possible anterior subendocardial injury",33,unknown,"tie:ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_","ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_",,
+ASMI,Anteroseptal infarct,492,ASMI,ok,"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",0.961,ASMI
+ASMI;AC,Anteroseptal infarct,0,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,ASMI
+ASMI;AU,Anteroseptal infarct,0,unknown,low:ASMI(0.00),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,ASMI
+ASVPR,Atrial-sensed ventricular-paced rhythm,28,PACE,ok,PACE,1.0,PACE
+AT,"T wave abnormality, consider anterior ischemia",138,unknown,"tie:ISCAN,ISCAS,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCAN,TAB_"
+AU,", age undetermined",3241,modifier,modifier,,,
+AVDIS,with AV dissociation,2,no_scp,no_scp,,,
+AVDPR,AV dual-paced rhythm,21,PACE,ok,PACE,1.0,PACE
+BAE,Biatrial enlargement,25,unknown,"tie:LAO/LAE,RAO/RAE","LAO/LAE,RAO/RAE",,
+BIFB,*** Bifascicular block ***,111,unknown,"tie:2AVB,IVCD","2AVB,IVCD",,
+BIGEM,in a pattern of bigeminy,80,BIGU,ok,"BIGU,PVC",0.45,BIGU
+BIVH,Biventricular hypertrophy,9,unknown,"tie:LVH,RVH","LVH,RVH",,
+BLKED,blocked,13,no_scp,no_scp,,,
+BORDE,Borderline ECG,1365,no_scp,no_scp,,,
+CHB,with complete heart block,9,3AVB,ok,"2AVB,3AVB,IVCD",0.444,3AVB
+CJP,with a competing junctional pacemaker,31,unknown,low:PACE(0.00),PACE,,
+COMMA,",",0,unknown,no SNOMED id,,,
+CORNPROD,Cornell Product,1685,unknown,no SNOMED id,,,
+CRO,Cannot rule out,611,modifier,modifier,,,
+CRVI,Consider right ventricular involvement in acute inferior infarct,60,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,IMI
+CSEC,and consecutive,43,modifier,modifier,,,
+EABRAD,"Unusual P axis, possible ectopic atrial bradycardia",10,no_scp,no_scp,,,
+EAR,"Unusual P axis, possible ectopic atrial rhythm",40,no_scp,no_scp,,,
+EATACH,"Unusual P axis, possible ectopic atrial tachycardia",6,SVARR,ok,SVARR,0.167,
+FAV,with 1st degree AV block,1017,1AVB,ok,1AVB,0.426,1AVB
+FLUT,Atrial flutter,117,AFLT,ok,"AFLT,SVARR",0.427,AFLT
+FREQ,with frequent,296,modifier,modifier,,,
+IINJ,Inferior injury pattern,4,unknown,"tie:INJAL,INJAS,INJIL,INJIN,INJLA","INJAL,INJAS,INJIL,INJIN,INJLA",,
+IIOHAI,"ST elevation, consider inferior injury or acute infarct",17,unknown,"tie:ISCIL,ISCIN","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,LMI,PMI",,STE_
+ILBBB,Incomplete left bundle branch block,69,unknown,low:ILBBB(0.03),"2AVB,ILBBB,IRBBB,IVCD",,ILBBB
+ILIHAI,"ST elevation, consider inferolateral injury or acute infarct",1,unknown,"tie:ISCIL,ISCIN,ISCLA","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,LMI,PMI",,STE_
+ILINJ,Inferolateral injury pattern,0,unknown,"tie:INJAL,INJAS,INJIL,INJIN,INJLA","INJAL,INJAS,INJIL,INJIN,INJLA",,
+ILT,"T wave abnormality, consider inferolateral ischemia",140,unknown,"tie:ISCIL,ISCIN,ISCLA,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCIL,TAB_"
+IMI,Inferior infarct,1865,unknown,"tie:IMI,IPLMI,IPMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,IMI
+IMI;AC,Inferior infarct,0,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,IMI
+IMI;AU,Inferior infarct,0,unknown,"tie:IMI,IPLMI,IPMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,IMI
+INDAX,Indeterminate axis,5,no_scp,no_scp_code (config),,,
+INTRIN,intrinsic complexes,2,PACE,ok,PACE,1.0,
+IPMI,Inferior-posterior infarct,52,unknown,"tie:IMI,IPLMI,IPMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,PMI
+IPMI;AC,Inferior-posterior infarct,0,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,PMI
+IPMI;AU,Inferior-posterior infarct,0,unknown,"tie:IMI,IPLMI,IPMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,PMI
+IRBBB,Incomplete right bundle branch block,347,IRBBB,ok,"2AVB,ILBBB,IRBBB,IVCD",0.767,IRBBB
+IRREG,with undetermined rhythm irregularity,5,no_scp,no_scp,,,
+ISBINJ,"Marked ST abnormality, possible inferior subendocardial injury",46,unknown,"tie:ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_","ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_",,INJIN
+IT,"T wave abnormality, consider inferior ischemia",278,unknown,"tie:ISCIL,ISCIN,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCIN,TAB_"
+IVCB,Nonspecific intraventricular block,141,IVCD,ok,IVCD,0.284,
+IVCD,Nonspecific intraventricular conduction delay,116,IVCD,ok,IVCD,0.25,IVCD
+JESC,with junctional escape complexes,3,no_scp,no_scp,,,
+JR,"Unusual P axis and short PR, probable junctional rhythm",2,no_scp,no_scp,,,
+JST,"Junctional ST depression, probably abnormal",3,no_scp,no_scp,,,STD_
+JSTN,"Junctional ST depression, probably normal",16,NORM,ok,NORM,0.75,STD_
+JTACH,"Unusual P axis and short PR, probable junctional tachycardia",7,no_scp,no_scp,,,
+JUNBRAD,Junctional bradycardia,4,no_scp,no_scp,,,
+JUNCT-R,Junctional rhythm,102,no_scp,no_scp,,,
+LAD3,Left axis deviation,1570,no_scp,no_scp,,,
+LAE,Left atrial enlargement,364,LAO/LAE,ok,LAO/LAE,0.187,LAO/LAE
+LBBB,Left bundle branch block,460,CLBBB,ok,"2AVB,CLBBB,IVCD",0.861,CLBBB
+LINJ,Lateral injury pattern,7,unknown,"tie:INJAL,INJAS,INJIL,INJIN,INJLA","INJAL,INJAS,INJIL,INJIN,INJLA",,
+LIOHAI,"ST elevation, consider lateral injury or acute infarct",3,unknown,low:ISCLA(0.00),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,LMI,PMI",,STE_
+LMI,Lateral infarct,152,LMI,ok,"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",0.125,LMI
+LMI;AC,Lateral infarct,0,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,LMI
+LMI;AU,Lateral infarct,0,unknown,low:LMI(0.00),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,LMI
+LNGQT,Prolonged QT,497,LNGQT,ok,LNGQT,0.078,LNGQT
+LOWV,Low voltage QRS,274,LVOLT,ok,LVOLT,0.099,LVOLT
+LPAREN,(,0,unknown,no SNOMED id,,,
+LSBINJ,"Marked ST abnormality, possible lateral subendocardial injury",48,unknown,"tie:ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_","ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_",,INJLA
+LT,"T wave abnormality, consider lateral ischemia",650,unknown,"tie:ISCLA,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCLA,TAB_"
+LVH,Voltage criteria for left ventricular hypertrophy,35,unknown,no SNOMED id,,,VCLVH
+LVH2,Left ventricular hypertrophy,994,LVH,ok,LVH,0.627,LVH
+LVH3,"Moderate voltage criteria for LVH, may be normal variant",304,unknown,no SNOMED id,,,VCLVH
+MAFB,(masked by fascicular block?),20,unknown,"tie:2AVB,IVCD","2AVB,IVCD",,
+MALT,"Marked T wave abnormality, consider anterolateral ischemia",56,unknown,"tie:ISCAN,ISCAS,ISCLA,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCAL,TAB_"
+MAT,"Marked T wave abnormality, consider anterior ischemia",5,unknown,"tie:ISCAN,ISCAS,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCAN,TAB_"
+MBZI,with 2nd degree AV block (Mobitz I),11,2AVB,ok,"2AVB,IVCD",0.182,2AVB
+MBZII,with 2nd degree AV block (Mobitz II),8,unknown,low:2AVB(0.00),"2AVB,IVCD",,2AVB
+MILT,"Marked T wave abnormality, consider inferolateral ischemia",10,unknown,"tie:ISCIL,ISCIN,ISCLA,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCIL,TAB_"
+MIT,"Marked T wave abnormality, consider inferior ischemia",1,unknown,"tie:ISCIL,ISCIN,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCIN,TAB_"
+MLT,"Marked T wave abnormality, consider lateral ischemia",15,unknown,"tie:ISCLA,NDT,NT_,TAB_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_,NDT,NT_,TAB_",,"ISCLA,TAB_"
+MSAR,with marked sinus arrhythmia,203,SARRH,ok,"SARRH,SR",0.473,SARRH
+MSBRAD,Marked sinus bradycardia,76,SBRAD,ok,"SBRAD,SR,SVARR",0.855,SBRAD
+MSTDAL,"Marked ST abnormality, possible anterolateral subendocardial injury",28,unknown,"tie:ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_","ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_",,INJAL
+MSTDAS,"Marked ST abnormality, possible anteroseptal subendocardial injury",1,unknown,"tie:ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_","ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_",,INJAS
+MSTDIL,"Marked ST abnormality, possible inferolateral subendocardial injury",10,unknown,"tie:ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_","ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_",,INJIL
+NML,Normal ECG,4737,NORM,ok,NORM,0.875,NORM
+NSR,Normal sinus rhythm,10088,SR,ok,SR,0.953,SR
+NST,Nonspecific ST abnormality,938,NST_,ok,NST_,0.13,NST_
+NSTT,Nonspecific ST and T wave abnormality,727,NST_,ok,NST_,0.182,TAB_
+NT,Nonspecific T wave abnormality,762,unknown,"tie:NDT,NT_,TAB_","NDT,NT_,TAB_",,NT_
+OCC,with occasional,648,modifier,modifier,,,
+PAC,premature atrial complexes,562,PAC,ok,"PAC,SVARR",0.294,PAC
+PCARD,Acute pericarditis,2,no_scp,no_scp,,,
+PFB,Left posterior fascicular block,22,LPFB,ok,"2AVB,IVCD,LPFB",0.409,LPFB
+PO,Possible,806,modifier,modifier,,,
+POSTMI,Posterior infarct,7,PMI,ok,"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",0.143,PMI
+POSTMI;AC,Posterior infarct,0,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,PMI
+POSTMI;AU,Posterior infarct,0,unknown,low:PMI(0.00),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,PMI
+PROAV,with prolonged AV conduction,10,PACE,ok,PACE,1.0,
+PSVC,premature supraventricular complexes,166,unknown,low:SVARR(0.01),SVARR,,
+PULD,Pulmonary disease pattern,52,no_scp,no_scp,,,
+PVC,premature ventricular complexes,899,PVC,ok,PVC,0.764,PVC
+QCERR,"*** Poor data quality, interpretation may be adversely affected",79,no_scp,no_scp,,,
+QESPMI,"Increased R/S ratio in V1, consider early transition or posterior infarct",21,unknown,low:PMI(0.05),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,PMI
+QRST,"Abnormal QRS-T angle, consider primary T wave abnormality",51,unknown,"tie:NDT,NT_,TAB_","NDT,NT_,TAB_",,"ABQRS,TAB_"
+QRSV,"Minimal voltage criteria for LVH, may be normal variant",1979,unknown,no SNOMED id,,,VCLVH
+QRSW,with QRS widening,108,no_scp,no_scp,,,
+QRSW-2ST,with QRS widening and repolarization abnormality,196,no_scp,no_scp,,,
+RAD,Rightward axis,176,no_scp,no_scp_code (config),,,
+RAD4,Right axis deviation,28,no_scp,no_scp,,,
+RAD5,Right superior axis deviation,14,no_scp,no_scp_code (config),,,
+RAE,Right atrial enlargement,75,RAO/RAE,ok,RAO/RAE,0.427,RAO/RAE
+RAVL,R in aVL,1317,unknown,no SNOMED id,,,
+RBBB,Right bundle branch block,574,CRBBB,ok,"2AVB,CRBBB,IVCD",0.709,CRBBB
+REPOL,Early repolarization,11,no_scp,no_scp,,,
+ROMESTES,Romhilt-Estes,347,unknown,no SNOMED id,,,
+RPAREN,),0,unknown,no SNOMED id,,,
+RSR,RSR' or QR pattern in V1 suggests right ventricular conduction delay,43,IRBBB,ok,"2AVB,ILBBB,IRBBB,IVCD",0.86,
+RVE+,", plus right ventricular hypertrophy",7,unknown,"tie:CRBBB,RVH","2AVB,CRBBB,IVCD,RVH",,RVH
+RVH,Right ventricular hypertrophy,29,RVH,ok,RVH,0.276,RVH
+RVR,with rapid ventricular response,332,unknown,"tie:AFIB,SVTAC","AFIB,SVARR,SVTAC",,
+SAR,with sinus arrhythmia,941,SARRH,ok,"SARRH,SR",0.343,SARRH
+SAV,with 2nd degree AV block,11,2AVB,ok,"2AVB,IVCD",0.182,2AVB
+SBRAD,Sinus bradycardia,2708,SBRAD,ok,"SBRAD,SR,SVARR",0.155,SBRAD
+SCX,sinus complexes,3,PACE,ok,PACE,1.0,
+SERYR1,"ST elevation, consider early repolarization, pericarditis, or injury",7,unknown,"tie:ISCAL,ISC_","ISCAL,ISCAN,ISCAS,ISCIL,ISCIN,ISCLA,ISC_",,STE_
+SERYR2,"ST elevation, probably due to early repolarization",15,no_scp,no_scp,,,STE_
+SMI,Septal infarct,559,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,
+SMI;AC,Septal infarct,0,no_scp,no_scp,,,
+SMI;AU,Septal infarct,0,unknown,"tie:ALMI,AMI,ASMI,IMI,IPLMI,IPMI,LMI,PMI","ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI",,
+SOKOLYON,Sokolow-Lyon,1345,unknown,no SNOMED id,,,
+SPR,with short PR,77,no_scp,no_scp,,,
+SRTH,Sinus rhythm,2043,SR,ok,SR,0.769,SR
+SSBINJ,"Marked ST abnormality, possible septal subendocardial injury",1,unknown,"tie:ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_","ANEUR,INJAL,INJAS,INJIL,INJIN,INJLA,NST_",,
+ST&,ST &,860,unknown,"tie:ANEUR,NST_","ANEUR,NST_",,
+STACH,Sinus tachycardia,751,STACH,ok,"SR,STACH",0.836,STACH
+STDEP2,"ST depression, consider subendocardial injury",51,unknown,"tie:INJAL,INJAS,INJIL,INJIN,INJLA","INJAL,INJAS,INJIL,INJIN,INJLA",,STD_
+STEMI,** ** ACUTE MI / STEMI ** **,140,unknown,low:STE_(0.01),"ALMI,AMI,ASMI,ILMI,IMI,IPLMI,IPMI,LMI,PMI,STE_",,
+SVCX,supraventricular complexes,5,PACE,ok,PACE,1.0,
+SVR,with slow ventricular response,68,no_scp,no_scp,,,
+SVT,Supraventricular tachycardia,17,SVTAC,ok,"SVARR,SVTAC",0.353,SVTAC
+UR,Undetermined rhythm,118,no_scp,no_scp_code (config),,,
+VAVB,with variable AV block,71,unknown,"tie:2AVB,IVCD","2AVB,IVCD",,
+VESC,with ventricular escape complexes,17,no_scp,no_scp,,,
+VPCX,ventricular-paced complexes,64,PACE,ok,PACE,0.609,
+VPR,Ventricular-paced rhythm,127,PACE,ok,PACE,0.992,PACE
+W2T1,with 2:1 AV conduction,42,no_scp,no_scp,,,
+W3T1,with 3:1 AV conduction,5,no_scp,no_scp,,,
+W4T1,with 4:1 AV conduction,6,unknown,"tie:2AVB,IVCD","2AVB,IVCD",,
+WPW,Wolff-Parkinson-White,31,WPW,ok,WPW,0.871,
+WPWA,"Ventricular pre-excitation, WPW pattern type A",8,WPW,ok,WPW,0.625,WPW
+WPWB,"Ventricular pre-excitation, WPW pattern type B",3,WPW,ok,WPW,1.0,WPW
+WQTACH,Wide QRS tachycardia,5,no_scp,no_scp,,,

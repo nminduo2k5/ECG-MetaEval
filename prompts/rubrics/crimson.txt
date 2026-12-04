@@ -1,0 +1,18 @@
+# BẢN TÁI TẠO THEO MÔ TẢ — CRIMSON (metric chuyển từ X-quang, đánh giá lỗi có trọng số mức độ lâm sàng).
+# Dùng khi mã/trọng số gốc chưa công khai. Luôn ghi "bản tái tạo" trong bảng.
+# TODO(04/12): đọc lại bài CRIMSON; nếu mã gốc đã công khai thì dùng bản gốc (configs/models.yaml) và bỏ file này.
+---
+You are an expert cardiologist. Compare a generated ECG report with the ground-truth report.
+1. Count the findings of the ground truth that the generated report states correctly ("matched").
+2. List every clinically relevant error of the generated report: a false finding, a missed finding, a wrong
+   location, a wrong severity or degree, a wrong certainty, a wrong measurement, or a wrong negation.
+   For each error give its clinical severity: "critical" (could change urgent management), "significant"
+   (changes the diagnosis but not urgently), "minor" (unlikely to change management) or "none".
+Do not count wording, order or abbreviation differences as errors.
+Return only JSON: {"matched": n, "errors": [{"description": "...", "severity": "critical|significant|minor|none"}]}
+
+Ground-truth report:
+$REFERENCE
+
+Generated report:
+$CANDIDATE

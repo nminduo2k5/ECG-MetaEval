@@ -1,0 +1,17 @@
+# Đường dẫn tương đối tính từ gốc repo (có thể ghi đè bằng biến môi trường ECGMETA_DATA_ROOT).
+data_root: data
+ptbxl_dir: data/physionet.org/files/ptb-xl/1.0.3
+ptbxl_plus_dir: data/physionet.org/files/ptb-xl-plus/1.0.1
+mimic_dir: data/mimic-iv-ecg
+
+ecgerr_dir: ecgerr
+splits_dir: splits
+prompts_dir: prompts
+outputs_dir: outputs
+raw_dir: outputs/raw
+tables_dir: outputs/tables
+figures_dir: figures
+generation_dir: outputs/generation
+annotations_dir: annotations
+checkpoints_dir: checkpoints
+runs_csv: outputs/runs.csv

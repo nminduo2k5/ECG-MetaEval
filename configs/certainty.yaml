@@ -1,0 +1,18 @@
+# Ánh xạ likelihood của PTB-XL (cột scp_codes) -> mức chắc chắn (mục 5.1).
+# likelihood = 0 nghĩa là "không rõ" (thường gặp ở mã nhịp/hình thái) -> coi là khẳng định.
+likelihood_to_certainty:
+  - {min: 90, max: 100, certainty: definite}
+  - {min: 50, max: 89, certainty: probable}
+  - {min: 1, max: 49, certainty: possible}
+  - {min: 0, max: 0, certainty: definite}
+
+# Từ hiện thực hóa trong template (tiền tố trước cụm chẩn đoán). Thứ tự chọn theo style.
+render_cues:
+  definite: [""]
+  probable: ["probable", "likely", "probably"]
+  possible: ["possible", "consider", "cannot rule out", "cannot exclude", "suggestion of"]
+
+# Từ chỉ dấu cho bộ kiểm tra A (khớp không phân biệt hoa thường, ranh giới từ).
+detect_cues:
+  probable: ["probable", "probably", "likely", "suggestive of", "suggests"]
+  possible: ["possible", "possibly", "consider", "cannot rule out", "cannot exclude", "can not rule out", "suggestion of", "questionable", "borderline", "may represent", "may be"]

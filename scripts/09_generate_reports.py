@@ -1,0 +1,99 @@
+"""🖥️ E7 / E9 (luồng B, hàng đợi số 1-2): 3 mô hình sinh báo cáo x 1.000 ECG fold 10 x {ECG thật, tín hiệu
+xóa về 0, ECG bệnh nhân khác}. Chạy 100 ECG của E9 (ECG thật) TRƯỚC để sinh viên y có việc từ 08/12.
+
+    # 1) E9 trước (mỗi mô hình; bật server vision của mô hình đó nếu adapter = openai_vision)
+    python scripts/09_generate_reports.py run --model PULSE-7B --set e9 --conditions real
+    # 2) phần còn lại của E7
+    python scripts/09_generate_reports.py run --model PULSE-7B --set e7 --conditions real zeroed swap
+    # adapter = command: --command "python /path/GEM/infer.py --image {image} --signal {signal} --out {out}"
+    # 3) gộp báo cáo + tham chiếu R -> outputs/generation/reports.parquet ; bảng gán nhãn E9
+    python scripts/09_generate_reports.py collect
+    python scripts/09_generate_reports.py e9-sheets
+"""
+from __future__ import annotations
+
+import argparse
+
+import pandas as pd
+from _common import header, show
+
+from ecgmeta.config import PATHS, experiments, models
+from ecgmeta.data.structured import build_records, load_records, save_records
+from ecgmeta.generation import run_generators as G
+from ecgmeta.splits import split_map
+
+
+def _ids(which: str) -> list[int]:
+    return sorted(int(x) for x in pd.read_csv(PATHS.splits_dir / f"{which}.csv")["ecg_id"])
+
+
+def e7_records() -> dict[int, dict]:
+    """Structured records for every E7 ECG (some fold-10 ECGs are outside the base pool)."""
+    path = PATHS.ecgerr_dir / "structured_e7.jsonl"
+    if not path.exists():
+        save_records(build_records(_ids("e7"), split_map()), path)
+    return load_records(path)
+
+
+def cmd_run(a) -> None:
+    cfg = models()["report_generators"][a.model]
+    if str(cfg.get("hf_id", "")).startswith("TODO"):
+        raise SystemExit(f"configs/models.yaml: {a.model} chưa có hf_id")
+    ids = _ids(a.set)
+    if a.set == "e7" and a.skip_e9:
+        ids = sorted(set(ids) - set(_ids("e9")))
+    man = G.prepare_inputs(ids, a.conditions, fs=int(cfg.get("sampling_rate", 500)))
+    header(f"{a.model}: {len(man)} lần sinh ({len(ids)} ECG x {a.conditions})")
+    adapter = a.adapter or cfg.get("adapter", "openai_vision")
+    if adapter == "openai_vision":
+        out = G.generate_openai_vision(a.model, man, a.base_url, max_tokens=a.max_tokens)
+    else:
+        command = a.command or cfg.get("command")
+        if not command:
+            raise SystemExit("adapter command cần --command (hoặc khóa command trong configs/models.yaml)")
+        out = G.generate_command(a.model, man, command)
+    print(f"-> {out or '(không còn gì để chạy)'}")
+
+
+def cmd_collect() -> None:
+    recs = e7_records()
+    keys = sorted(p.name for p in (PATHS.generation_dir / "raw").iterdir() if p.is_dir())
+    refs = G.reference_reports(recs, _ids("e7"))
+    rep = G.collect_reports(keys, refs)
+    header(f"reports.parquet: {len(rep)} báo cáo")
+    if len(rep):
+        tab = rep.groupby(["model", "condition"]).agg(n=("text", "size"), n_distinct=("text", "nunique")).reset_index()
+        show(tab)
+        n_e9 = rep[(rep["condition"] == "real") & rep["ecg_id"].isin(_ids("e9"))].groupby("model").size()
+        print(f"E9 (ECG thật) theo mô hình: {n_e9.to_dict()} (cần {experiments()['e9']['n_ecg']} mỗi mô hình)")
+
+
+def cmd_e9_sheets() -> None:
+    from ecgmeta.experiments.e9 import make_sheets
+
+    sheet, second = make_sheets()
+    print(f"annotations/E9_annotation.csv: {len(sheet)} báo cáo (mô hình ẩn tên A/B/C); "
+          f"annotations/E9_annotation_second.csv: {len(second)} báo cáo cho người thứ hai. "
+          "Bản điền xong lưu *_filled.csv")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--model", required=True)
+    r.add_argument("--set", choices=["e9", "e7"], default="e9")
+    r.add_argument("--conditions", nargs="+", default=["real"], choices=experiments()["e7"]["conditions"])
+    r.add_argument("--skip-e9", action="store_true", help="với --set e7: bỏ ECG của E9 nếu đã chạy (thật ra log tự bỏ qua)")
+    r.add_argument("--adapter", choices=["openai_vision", "command"], default=None)
+    r.add_argument("--command", default=None)
+    r.add_argument("--base-url", default="http://localhost:8000/v1")
+    r.add_argument("--max-tokens", type=int, default=768)
+    sub.add_parser("collect")
+    sub.add_parser("e9-sheets")
+    a = ap.parse_args()
+    {"run": lambda: cmd_run(a), "collect": cmd_collect, "e9-sheets": cmd_e9_sheets}[a.cmd]()
+
+
+if __name__ == "__main__":
+    main()

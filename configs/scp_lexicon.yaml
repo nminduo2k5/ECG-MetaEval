@@ -1,0 +1,396 @@
+# Từ điển SCP dùng chung cho: template (hiện thực hóa câu), bộ kiểm tra A (khớp cụm từ), Struct-Rule
+# (chỉ phần số đo dùng regex; phần mã dùng bộ trích B).
+#
+# Mỗi mã:
+#   desc      : mô tả gốc trong scp_statements.csv
+#   kind      : diagnostic | form | rhythm (theo scp_statements.csv)
+#   phrases   : cách diễn đạt đầy đủ (phrases[0] là dạng chuẩn); template chọn theo style
+#   abbrev    : dạng viết tắt (dùng cho template và cho đối chứng "viết tắt <-> đầy đủ")
+#   neg_phrases: cụm tự mang nghĩa phủ định (ví dụ "ST segments are not elevated")
+#   negatable : có thể xuất hiện ở dạng "No X." trong báo cáo template
+#
+# Khi khớp: không phân biệt hoa thường; giữa các từ chấp nhận khoảng trắng hoặc gạch nối;
+# cho phép đuôi số nhiều -s/-es; ưu tiên cụm dài nhất bắt đầu sớm nhất.
+# Bổ sung cụm mới từ ngân hàng câu thật -> ghi vào LOG.md (không sửa sau tag rules-frozen
+# nếu thay đổi làm đổi kết quả held-out; nếu buộc phải sửa, ghi "Sai lệch so với kế hoạch").
+
+codes:
+  # ------------------------------------------------------------------ rhythm
+  SR:
+    desc: sinus rhythm
+    kind: rhythm
+    phrases: [sinus rhythm, normal sinus rhythm, regular sinus rhythm, rhythm is sinus]
+    abbrev: [SR, NSR]
+  AFIB:
+    desc: atrial fibrillation
+    kind: rhythm
+    phrases: [atrial fibrillation, fibrillation of the atria, rhythm is atrial fibrillation]
+    abbrev: [AFib, AF]
+  STACH:
+    desc: sinus tachycardia
+    kind: rhythm
+    phrases: [sinus tachycardia, tachycardia of sinus origin]
+    abbrev: [sinus tach]
+  SARRH:
+    desc: sinus arrhythmia
+    kind: rhythm
+    phrases: [sinus arrhythmia, arrhythmia of sinus origin]
+    abbrev: []
+  SBRAD:
+    desc: sinus bradycardia
+    kind: rhythm
+    phrases: [sinus bradycardia, bradycardia of sinus origin]
+    abbrev: [sinus brady]
+  PACE:
+    desc: normal functioning artificial pacemaker
+    kind: rhythm
+    phrases: [normal functioning artificial pacemaker, artificial pacemaker rhythm, paced rhythm, pacemaker rhythm]
+    abbrev: []
+  SVARR:
+    desc: supraventricular arrhythmia
+    kind: rhythm
+    phrases: [supraventricular arrhythmia, arrhythmia of supraventricular origin]
+    abbrev: [SV arrhythmia]
+  BIGU:
+    desc: bigeminal pattern (unknown origin, SV or Ventricular)
+    kind: rhythm
+    phrases: [bigeminal pattern, bigeminal rhythm, bigeminy]
+    abbrev: []
+  AFLT:
+    desc: atrial flutter
+    kind: rhythm
+    phrases: [atrial flutter, flutter of the atria]
+    abbrev: [AFL]
+  SVTAC:
+    desc: supraventricular tachycardia
+    kind: rhythm
+    phrases: [supraventricular tachycardia, tachycardia of supraventricular origin]
+    abbrev: [SVT]
+  PSVT:
+    desc: paroxysmal supraventricular tachycardia
+    kind: rhythm
+    phrases: [paroxysmal supraventricular tachycardia]
+    abbrev: [paroxysmal SVT, PSVT]
+  TRIGU:
+    desc: trigeminal pattern (unknown origin, SV or Ventricular)
+    kind: rhythm
+    phrases: [trigeminal pattern, trigeminal rhythm, trigeminy]
+    abbrev: []
+
+  # ------------------------------------------------------------------ conduction
+  1AVB:
+    desc: first degree AV block
+    kind: diagnostic
+    phrases: [first degree AV block, first degree atrioventricular block, 1st degree AV block, "AV block, first degree"]
+    abbrev: [1AVB, 1° AV block]
+  2AVB:
+    desc: second degree AV block
+    kind: diagnostic
+    phrases: [second degree AV block, second degree atrioventricular block, 2nd degree AV block, "AV block, second degree"]
+    abbrev: [2AVB, 2° AV block]
+  3AVB:
+    desc: third degree AV block
+    kind: diagnostic
+    phrases: [third degree AV block, complete heart block, third degree atrioventricular block, complete AV block, 3rd degree AV block]
+    abbrev: [3AVB, CHB]
+  CLBBB:
+    desc: complete left bundle branch block
+    kind: diagnostic
+    phrases: [complete left bundle branch block, left bundle branch block, complete LBBB]
+    abbrev: [LBBB, CLBBB]
+  CRBBB:
+    desc: complete right bundle branch block
+    kind: diagnostic
+    phrases: [complete right bundle branch block, right bundle branch block, complete RBBB]
+    abbrev: [RBBB, CRBBB]
+  ILBBB:
+    desc: incomplete left bundle branch block
+    kind: diagnostic
+    phrases: [incomplete left bundle branch block, "left bundle branch block, incomplete", incomplete LBBB]
+    abbrev: [ILBBB]
+  IRBBB:
+    desc: incomplete right bundle branch block
+    kind: diagnostic
+    phrases: [incomplete right bundle branch block, "right bundle branch block, incomplete", incomplete RBBB]
+    abbrev: [IRBBB]
+  LAFB:
+    desc: left anterior fascicular block
+    kind: diagnostic
+    phrases: [left anterior fascicular block, left anterior hemiblock, left anterior fascicular hemiblock]
+    abbrev: [LAFB, LAHB]
+  LPFB:
+    desc: left posterior fascicular block
+    kind: diagnostic
+    phrases: [left posterior fascicular block, left posterior hemiblock]
+    abbrev: [LPFB, LPHB]
+  IVCD:
+    desc: non-specific intraventricular conduction disturbance (block)
+    kind: diagnostic
+    phrases: [non-specific intraventricular conduction disturbance, nonspecific intraventricular conduction delay, intraventricular conduction delay, intraventricular conduction disturbance]
+    abbrev: [IVCD]
+  WPW:
+    desc: Wolf-Parkinson-White syndrome
+    kind: diagnostic
+    phrases: [Wolff-Parkinson-White syndrome, Wolff-Parkinson-White pattern, ventricular pre-excitation]
+    abbrev: [WPW]
+
+  # ------------------------------------------------------------------ myocardial infarction
+  IMI:
+    desc: inferior myocardial infarction
+    kind: diagnostic
+    phrases: [inferior myocardial infarction, inferior wall myocardial infarction, myocardial infarction of the inferior wall, inferior infarction, inferior infarct]
+    abbrev: [inferior MI, IMI]
+  AMI:
+    desc: anterior myocardial infarction
+    kind: diagnostic
+    phrases: [anterior myocardial infarction, anterior wall myocardial infarction, myocardial infarction of the anterior wall, anterior infarction, anterior infarct]
+    abbrev: [anterior MI, AMI]
+  ASMI:
+    desc: anteroseptal myocardial infarction
+    kind: diagnostic
+    phrases: [anteroseptal myocardial infarction, antero-septal myocardial infarction, anteroseptal wall myocardial infarction, anteroseptal infarction, anteroseptal infarct]
+    abbrev: [anteroseptal MI, antero-septal MI, ASMI]
+  ALMI:
+    desc: anterolateral myocardial infarction
+    kind: diagnostic
+    phrases: [anterolateral myocardial infarction, antero-lateral myocardial infarction, anterolateral wall myocardial infarction, anterolateral infarction, anterolateral infarct]
+    abbrev: [anterolateral MI, antero-lateral MI, ALMI]
+  ILMI:
+    desc: inferolateral myocardial infarction
+    kind: diagnostic
+    phrases: [inferolateral myocardial infarction, infero-lateral myocardial infarction, inferolateral wall myocardial infarction, inferolateral infarction, inferolateral infarct]
+    abbrev: [inferolateral MI, infero-lateral MI, ILMI]
+  LMI:
+    desc: lateral myocardial infarction
+    kind: diagnostic
+    phrases: [lateral myocardial infarction, lateral wall myocardial infarction, myocardial infarction of the lateral wall, lateral infarction, lateral infarct]
+    abbrev: [lateral MI, LMI]
+  IPLMI:
+    desc: inferoposterolateral myocardial infarction
+    kind: diagnostic
+    phrases: [inferoposterolateral myocardial infarction, infero-postero-lateral myocardial infarction, inferoposterolateral infarction, inferoposterolateral infarct]
+    abbrev: [inferoposterolateral MI, infero-postero-lateral MI, IPLMI]
+  IPMI:
+    desc: inferoposterior myocardial infarction
+    kind: diagnostic
+    phrases: [inferoposterior myocardial infarction, infero-posterior myocardial infarction, inferoposterior infarction, inferoposterior infarct]
+    abbrev: [inferoposterior MI, infero-posterior MI, IPMI]
+  PMI:
+    desc: posterior myocardial infarction
+    kind: diagnostic
+    phrases: [posterior myocardial infarction, posterior wall myocardial infarction, myocardial infarction of the posterior wall, posterior infarction, posterior infarct]
+    abbrev: [posterior MI, PMI]
+
+  # ------------------------------------------------------------------ subendocardial injury
+  INJAS:
+    desc: subendocardial injury in anteroseptal leads
+    kind: diagnostic
+    phrases: [subendocardial injury in anteroseptal leads, subendocardial injury in the anteroseptal leads, anteroseptal subendocardial injury]
+    abbrev: []
+  INJAL:
+    desc: subendocardial injury in anterolateral leads
+    kind: diagnostic
+    phrases: [subendocardial injury in anterolateral leads, subendocardial injury in the anterolateral leads, anterolateral subendocardial injury]
+    abbrev: []
+  INJIN:
+    desc: subendocardial injury in inferior leads
+    kind: diagnostic
+    phrases: [subendocardial injury in inferior leads, subendocardial injury in the inferior leads, inferior subendocardial injury]
+    abbrev: []
+  INJLA:
+    desc: subendocardial injury in lateral leads
+    kind: diagnostic
+    phrases: [subendocardial injury in lateral leads, subendocardial injury in the lateral leads, lateral subendocardial injury]
+    abbrev: []
+  INJIL:
+    desc: subendocardial injury in inferolateral leads
+    kind: diagnostic
+    phrases: [subendocardial injury in inferolateral leads, subendocardial injury in the inferolateral leads, inferolateral subendocardial injury]
+    abbrev: []
+
+  # ------------------------------------------------------------------ ischemia
+  ISC_:
+    desc: non-specific ischemic
+    kind: diagnostic
+    phrases: [non-specific ischemic changes, nonspecific ischemic changes, non-specific ischemia, nonspecific ischemia]
+    abbrev: []
+  ISCAL:
+    desc: ischemic in anterolateral leads
+    kind: diagnostic
+    phrases: [ischemic changes in anterolateral leads, ischemia in the anterolateral leads, anterolateral ischemia]
+    abbrev: []
+  ISCIN:
+    desc: ischemic in inferior leads
+    kind: diagnostic
+    phrases: [ischemic changes in inferior leads, ischemia in the inferior leads, inferior ischemia]
+    abbrev: []
+  ISCIL:
+    desc: ischemic in inferolateral leads
+    kind: diagnostic
+    phrases: [ischemic changes in inferolateral leads, ischemia in the inferolateral leads, inferolateral ischemia]
+    abbrev: []
+  ISCAS:
+    desc: ischemic in anteroseptal leads
+    kind: diagnostic
+    phrases: [ischemic changes in anteroseptal leads, ischemia in the anteroseptal leads, anteroseptal ischemia]
+    abbrev: []
+  ISCLA:
+    desc: ischemic in lateral leads
+    kind: diagnostic
+    phrases: [ischemic changes in lateral leads, ischemia in the lateral leads, lateral ischemia]
+    abbrev: []
+  ISCAN:
+    desc: ischemic in anterior leads
+    kind: diagnostic
+    phrases: [ischemic changes in anterior leads, ischemia in the anterior leads, anterior ischemia]
+    abbrev: []
+
+  # ------------------------------------------------------------------ hypertrophy / enlargement
+  LVH:
+    desc: left ventricular hypertrophy
+    kind: diagnostic
+    phrases: [left ventricular hypertrophy, hypertrophy of the left ventricle]
+    abbrev: [LVH]
+    negatable: true
+  RVH:
+    desc: right ventricular hypertrophy
+    kind: diagnostic
+    phrases: [right ventricular hypertrophy, hypertrophy of the right ventricle]
+    abbrev: [RVH]
+  LAO/LAE:
+    desc: left atrial overload/enlargement
+    kind: diagnostic
+    phrases: [left atrial enlargement, left atrial overload, enlargement of the left atrium]
+    abbrev: [LAE]
+  RAO/RAE:
+    desc: right atrial overload/enlargement
+    kind: diagnostic
+    phrases: [right atrial enlargement, right atrial overload, enlargement of the right atrium]
+    abbrev: [RAE]
+  SEHYP:
+    desc: septal hypertrophy
+    kind: diagnostic
+    phrases: [septal hypertrophy, hypertrophy of the septum, septal wall hypertrophy]
+    abbrev: []
+
+  # ------------------------------------------------------------------ other diagnostic
+  NORM:
+    desc: normal ECG
+    kind: diagnostic
+    phrases: [normal ECG, normal electrocardiogram, ECG within normal limits, normal tracing]
+    abbrev: []
+  NDT:
+    desc: non-diagnostic T abnormalities
+    kind: diagnostic
+    phrases: [non-diagnostic T abnormalities, non-diagnostic T wave abnormalities, nondiagnostic T wave abnormalities, non-diagnostic T wave changes]
+    abbrev: []
+  NST_:
+    desc: non-specific ST changes
+    kind: diagnostic
+    phrases: [non-specific ST changes, nonspecific ST changes, non-specific ST segment changes, unspecific ST changes, nonspecific ST abnormality, non-specific ST abnormality]
+    abbrev: []
+  DIG:
+    desc: digitalis effect
+    kind: diagnostic
+    phrases: [digitalis effect, digoxin effect, effect of digitalis]
+    abbrev: []
+  LNGQT:
+    desc: long QT-interval
+    kind: diagnostic
+    phrases: [long QT interval, prolonged QT interval, QT prolongation, long QT, prolonged QT]
+    abbrev: []
+  ANEUR:
+    desc: ST-T changes compatible with ventricular aneurysm
+    kind: diagnostic
+    phrases: [ST-T changes compatible with ventricular aneurysm, left ventricular aneurysm, ventricular aneurysm]
+    abbrev: []
+  EL:
+    desc: electrolytic disturbance or drug (former EDIS)
+    kind: diagnostic
+    phrases: [electrolyte disturbance or drug effect, electrolytic disturbance or drug effect, electrolyte abnormality or drug effect, electrolyte or drug effect]
+    abbrev: []
+
+  # ------------------------------------------------------------------ form
+  ABQRS:
+    desc: abnormal QRS
+    kind: form
+    phrases: [abnormal QRS complexes, abnormal QRS complex, abnormal QRS, QRS abnormality]
+    abbrev: []
+  PVC:
+    desc: ventricular premature complex
+    kind: form
+    phrases: [ventricular premature complex, premature ventricular contraction, ventricular premature beat, premature ventricular complex, ventricular extrasystole]
+    abbrev: [PVC, VPC]
+    negatable: true
+  PAC:
+    desc: atrial premature complex
+    kind: form
+    phrases: [atrial premature complex, premature atrial contraction, atrial premature beat, premature atrial complex, atrial extrasystole]
+    abbrev: [PAC, APC]
+    negatable: true
+  "PRC(S)":
+    desc: premature complex(es)
+    kind: form
+    phrases: [premature complex, premature beat, extrasystole]
+    abbrev: []
+  STD_:
+    desc: non-specific ST depression
+    kind: form
+    phrases: [non-specific ST depression, ST segment depression, ST depression, depressed ST segments]
+    abbrev: []
+    neg_phrases: [ST segments are not depressed, ST segment is not depressed]
+    negatable: true
+  STE_:
+    desc: non-specific ST elevation
+    kind: form
+    phrases: [non-specific ST elevation, ST segment elevation, ST elevation, elevated ST segments]
+    abbrev: []
+    neg_phrases: [ST segments are not elevated, ST segment is not elevated]
+    negatable: true
+  VCLVH:
+    desc: voltage criteria (QRS) for left ventricular hypertrophy
+    kind: form
+    phrases: [voltage criteria for left ventricular hypertrophy, QRS voltage criteria for LVH, LVH by voltage criteria, voltage criteria for LVH]
+    abbrev: []
+  QWAVE:
+    desc: Q waves present
+    kind: form
+    phrases: [pathological Q waves, abnormal Q waves, Q waves present, Q waves]
+    abbrev: []
+    negatable: true
+  LOWT:
+    desc: low amplitude T-waves
+    kind: form
+    phrases: [low amplitude T waves, flattened T waves, flat T waves, low T waves]
+    abbrev: []
+  NT_:
+    desc: non-specific T-wave changes
+    kind: form
+    phrases: [non-specific T wave changes, nonspecific T wave changes, non-specific T wave abnormalities, nonspecific T wave abnormality]
+    abbrev: []
+  LPR:
+    desc: prolonged PR interval
+    kind: form
+    phrases: [prolonged PR interval, long PR interval, PR prolongation, prolonged PR]
+    abbrev: []
+  INVT:
+    desc: inverted T-waves
+    kind: form
+    phrases: [inverted T waves, T wave inversion, negative T waves]
+    abbrev: []
+    negatable: true
+  LVOLT:
+    desc: low QRS voltages in the frontal and horizontal leads
+    kind: form
+    phrases: [low QRS voltages in the frontal and horizontal leads, low QRS voltage, low voltage QRS, low voltage]
+    abbrev: []
+  HVOLT:
+    desc: high QRS voltage
+    kind: form
+    phrases: [high QRS voltage, increased QRS voltage, high voltage QRS]
+    abbrev: []
+  TAB_:
+    desc: T-wave abnormality
+    kind: form
+    phrases: [T wave abnormality, abnormal T waves, T wave abnormalities]
+    abbrev: []

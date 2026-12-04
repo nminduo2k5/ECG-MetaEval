@@ -1,0 +1,17 @@
+# BẢN TÁI TẠO THEO MÔ TẢ — rubric ECG-LLM: correctness / completeness / specificity, thang 0-2.
+# TODO(04/12): thay bằng prompt gốc của bài ECG-LLM nếu có; ghi nguồn.
+---
+You are an expert cardiologist grading a generated ECG report against the ground-truth report.
+Score three criteria, each 0, 1 or 2:
+- correctness: 2 = no incorrect statement; 1 = minor inaccuracies; 0 = at least one clinically important error.
+- completeness: 2 = all ground-truth findings present; 1 = minor omissions; 0 = an important finding missing.
+- specificity: 2 = findings as specific as the ground truth (location, degree, values); 1 = somewhat vaguer;
+  0 = vague or generic.
+Do not penalise wording, order or abbreviations.
+Return only JSON: {"correctness": n, "completeness": n, "specificity": n, "explanation": "..."}
+
+Ground-truth report:
+$REFERENCE
+
+Generated report:
+$CANDIDATE

@@ -1,0 +1,65 @@
+# LOG — nhật ký hằng ngày
+
+Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (mục 11 của kế hoạch). Đây là nguồn để viết phần Methods và mục "Sai lệch so với kế hoạch" trong `RULES.md`. Khi sửa `configs/consistency.yaml` hay template, ghi cả lý do và tỷ lệ giữ lại trước và sau khi sửa.
+
+## 04/12/2026
+
+- **Đã làm**:
+  - Tải đủ ba bộ dữ liệu vào `data/` trên ổ H: (không qua ổ C:) và kiểm SHA256 với tệp `SHA256SUMS.txt` của PhysioNet:
+    - PTB-XL v1.0.3: 87.203 tệp khớp;
+    - PTB-XL+ v1.0.1: 368.764 tệp khớp;
+    - MIMIC-IV-ECG v1.0: 2 tệp CSV khớp. Chỉ giữ 2 dòng tổng kiểm cần dùng; tệp tổng kiểm đầy đủ nặng 176 MB.
+  - Script tải mới:
+    - `scripts/fetch_parallel.py`: tải song song theo khúc, tải tiếp được;
+    - `scripts/unzip_resume.py`: giải nén tiếp được, kiểm SHA256 song song;
+    - lý do: tải một luồng từ S3 chỉ được ~200 KB/s, và `unzip -n` trên Windows rất chậm vì chi phí tính theo từng tệp.
+  - Chạy `01b_inspect_ptbxl_plus.py` và `02_data_checks.py`; số liệu ở `RULES.md` mục 15. Đặt `configs/ptbxl_plus_columns.yaml` thành `verified: true`.
+  - Viết cầu nối SNOMED 12SL → SCP (`src/ecgmeta/data/snomed_bridge.py`, `RULES.md` mục 14, quyết định 17). Nối nó vào ngân hàng câu (làm bộ lọc) và vào nguồn (ii) của bộ B (làm nhãn): 990 mẫu trên fold 1–8. Thêm `tests/test_snomed_bridge.py`.
+  - Kết quả `pytest`: 51 qua, 1 bỏ qua (chờ ví dụ mục 2.7 của đề cương).
+- **Gặp**:
+  - `labels/12sl_statements.csv` chỉ có mã. Câu chữ lấy từ cột FullText của `12slv23ToSNOMED.csv`.
+  - Hai tệp ánh xạ có BOM, và `ptbxlToSNOMED.csv` có dòng lệch số cột nên pandas không đọc được. Đã chuyển sang đọc bằng module `csv`.
+  - Ánh xạ SNOMED của PTB-XL+ thô. Nhiều mã SCP dùng chung khái niệm, và id1 có khi là khái niệm chung. Ghép theo id1 cho kết quả sai, vd PAC → SVARR, BIFB → 2AVB. Ghép theo đồng xuất hiện cũng sai, vd "Sinus bradycardia" → SR. Quy tắc cuối dùng thứ tự bộ phận trên cây SNOMED, đồng xuất hiện chỉ để loại (quyết định 17).
+  - Bộ kiểm tra A không nhận ra hai cách viết rất phổ biến của 12SL: "Prolonged QT" (497 ECG fold 1–8) và "Nonspecific ST abnormality" (938 ECG). Đã thêm `prolonged QT` (LNGQT) và `nonspecific ST abnormality` / `non-specific ST abnormality` (NST_) vào cuối danh sách cụm của `configs/scp_lexicon.yaml`.
+    - Phát hiện trên dữ liệu dev (fold 1–8), trước khi gắn tag, nên không phải sai lệch so với kế hoạch.
+    - Template của LNGQT và NST_ có thể đổi cách diễn đạt, vì cụm được chọn theo băm modulo độ dài danh sách. Chưa có dữ liệu ECGErr thật nào được sinh, nên không có gì phải làm lại.
+  - Kiểm tra 2 cho số khác đề cương: 41,7% Đức, 37,2% Anh, 21,1% khác. Nhóm "khác" gồm báo cáo tiếng Thụy Điển thật và tiếng Đức ngắn bị đoán nhầm.
+- **Quyết định**:
+  - Cả 6 trường số đo đạt ngưỡng 70% ở Kiểm tra 1, kể cả PR (72,6%). Giữ cả 6 cho E4. MIMIC tính được cả 5 trường.
+  - Tệp ZIP gốc (`data/ptb-xl-1.0.3.zip` 1,8 GB, `data/ptb-xl-plus-1.0.1.zip` 0,7 GB) giữ lại tới khi thầy đồng ý xóa.
+  - Đã chạy `scripts/03_make_splits.py` (seed 20261204):
+    - tập gốc 1.852 ECG: dev 913 ECG / 859 bệnh nhân, held-out 939 ECG / 860 bệnh nhân;
+    - E7 1.000 ECG, E9 100 ECG, cặp ghép bệnh nhân khác 1.000, MIMIC 500/500, E8 470 ECG;
+    - tập gốc ít hơn ~2.000 vì fold 9–10 chỉ có 252 ECG mang siêu lớp chính HYP (quy tắc `min(400, số có sẵn)`);
+    - splits phải được commit cùng tag `rules-frozen`, và sau tag không chạy lại.
+- **Còn phải làm trước khi gắn tag `rules-frozen`**:
+  - Chép bảng 6.1 của đề cương vào `configs/taxonomy.yaml`.
+  - Kiểm tra 3: điền bảng PULSE / GEM / ECG-R1 (đọc tài liệu).
+  - Điền số trang AHA/ACCF/HRS 2009.
+  - Điền revision của các mô hình.
+  - Thay prompt rubric bằng bản gốc nếu tìm được.
+  - Chép ví dụ mục 2.7 vào `tests/fixtures/de_cuong_2_7.json`.
+
+## 03/12/2026
+
+- **Đã làm**:
+  - Thầy duyệt kế hoạch và các giá trị đề xuất.
+  - Dựng repo:
+    - code ECGErr (template, bộ kiểm tra A, cài 13 loại lỗi, L0/L1/L2, đối chứng, nhiều lỗi, ngân hàng câu, viết lại LLM, ECGErr-MIMIC, bộ E8);
+    - đủ 17 metric, ECGJudge và 3 judge đơn;
+    - thống kê E1–E9, hình F1–F6, các script 00–13 và hàng đợi GPU.
+  - Kiểm thử vòng tròn bộ kiểm tra A (mọi mã × mức chắc chắn × phủ định × 12 style): 0/3.408 sai.
+  - Bộ kiểm thử `pytest` (8 file, có một pipeline đầu-cuối trên dữ liệu tổng hợp) chạy không cần GPU hay PTB-XL.
+- **Gặp**:
+  - Từ "probable"/"possible" đứng sau một cụm làm cụm đứng trước bị đổi mức chắc chắn. Đã sửa: cue đứng sau chỉ nhận cụm nhiều từ ("cannot be excluded", "is likely"…).
+  - Bộ khớp cụm từ (`ecgerr/lexicon.py`) mất ~10 ms mỗi báo cáo, chiếm >90% thời gian của bộ kiểm tra A. Đã viết lại regex: kiểm tra ranh giới từ một lần, rồi lọc theo ký tự đầu. Nhanh hơn ~60 lần. Kết quả giống hệt bản cũ trên 8.224 văn bản thử (mọi cụm × nhiều ngữ cảnh + ghép ngẫu nhiên). Ngữ nghĩa không đổi nên không phải sai lệch so với kế hoạch.
+- **Quyết định**:
+  - 16 quyết định thiết kế ghi ở `RULES.md` mục 14.
+- **Còn phải làm trước khi gắn tag `rules-frozen` (04/12)**:
+  - Chép bảng 6.1 của đề cương vào `configs/taxonomy.yaml`.
+  - Tải dữ liệu bằng tay theo 3 link đã kiểm (PTB-XL, PTB-XL+ dạng ZIP; 2 tệp CSV MIMIC), giải nén vào `data/` theo `configs/paths.yaml`.
+  - Điền tên cột PTB-XL+ (chạy `scripts/01b_inspect_ptbxl_plus.py`, giờ in cả hai tệp ánh xạ SNOMED).
+  - Viết cầu nối SNOMED 12SL → SCP (kế hoạch dòng 172) khi đã biết tên cột. Nó dùng cho câu 12SL trong ngân hàng câu và cho nguồn (ii) của bộ trích B. Nhãn của B phải lấy từ ánh xạ này, không lấy từ bộ kiểm tra A.
+  - Điền số trang AHA/ACCF/HRS 2009.
+  - Điền revision của các mô hình.
+  - Thay prompt rubric bằng bản gốc nếu tìm được.

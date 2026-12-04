@@ -1,0 +1,5 @@
+# Giữ LF ở mọi nơi: script .sh chạy bằng bash trên máy GPU Linux, CRLF làm hỏng `set -euo pipefail`
+* text=auto eol=lf
+*.png binary
+*.xlsx binary
+*.parquet binary

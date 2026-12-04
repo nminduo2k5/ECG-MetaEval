@@ -1,0 +1,26 @@
+# BẢN TÁI TẠO — judge DeepECG-Tok: identified / (identified + missed + hallucinated).
+# Khác bản gốc: từ điển SCP (71 mã) thay ontology 847 thuật ngữ; trường số so bằng code Python với dung sai
+# của DeepECG-Tok (HR ±5 bpm, PR và QT ±20 ms), KHÔNG phải dung sai trong RULES.md.
+# TODO(04/12): đối chiếu prompt gốc trong bài/repo DeepECG-Tok và ghi nguồn.
+---
+You compare the diagnostic findings of a generated ECG report with those of the ground-truth report.
+Map every finding of each report to the SCP-ECG vocabulary below (use "OTHER:<short name>" if none fits).
+Then classify:
+- identified: findings of the ground truth that the generated report also states (synonyms count as the same);
+- missed: findings of the ground truth absent from the generated report or contradicted by it;
+- hallucinated: findings of the generated report that are not in the ground truth.
+A finding stated as absent ("no ST elevation") is not a finding. Also copy the numeric values (HR in bpm,
+PR / QT / QTc / QRS in ms, AXIS in degrees; null if absent) of both reports; do not compare numbers.
+
+SCP-ECG vocabulary:
+$SCP_LIST
+
+Return only JSON: {"identified": [codes], "missed": [codes], "hallucinated": [codes],
+"reference_values": {"HR": .., "PR": .., "QRS": .., "QT": .., "QTc": .., "AXIS": ..},
+"candidate_values": {"HR": .., "PR": .., "QRS": .., "QT": .., "QTc": .., "AXIS": ..}}
+
+Ground-truth report:
+$REFERENCE
+
+Generated report:
+$CANDIDATE

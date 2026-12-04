@@ -1,0 +1,65 @@
+# Quy mô và seed cho từng bước (mục 0.1, 4.1, 5.8, 9).
+seeds:
+  split: 20261204
+  ecgerr: 20261205
+  styles: 20261206
+  rewrite: 20261207
+  e5_sample: 20261208
+  e7_swap: 20261209
+  e1_sample: 20261210
+  e9_sample: 20261211
+  bank: 20261212
+
+pool:
+  folds: [9, 10]
+  superclasses: [NORM, MI, STTC, CD, HYP]
+  per_superclass: 400          # ~2.000 ECG
+  require_any_valid_measurement: true
+
+e7:
+  n_ecg: 1000
+  fold: 10
+  conditions: [real, zeroed, swap]
+  fixed_template: "Sinus rhythm. Normal ECG."
+  reference: template          # template | original_english — R dùng để chấm báo cáo sinh
+
+e9:
+  n_ecg: 100                   # thuộc E7 ∩ held-out
+  second_annotator_fraction: 0.20
+
+mimic:
+  n_records: 1000
+
+e8:
+  include_measurements: false  # xem RULES.md: báo cáo gốc tiếng Đức hiếm khi có số đo -> giữ "cùng nội dung"
+  min_german_confidence: 0.90
+
+ecgerr:
+  target_total: 30000
+  min_per_error_type: 500
+  structured_pairs_per_type: 800      # x 3 cách hiện thực hóa ~ 31.200 bộ ba trước lọc
+  max_variants_per_ecg_per_type: 3
+  realizations: [template, bank, llm]
+  pilot_n: 500
+  retention_min: 0.80
+  multi_error_fraction: 0.15          # tỷ lệ C- dùng để sinh bộ 2-3 lỗi (E3)
+  render_qt: false                    # chỉ render QTc, không render QT
+  l0_pairs_per_field: 300
+
+eval_set:                    # 5.000 bộ ba held-out cho E5 và E6 (cùng danh sách)
+  n: 5000
+  stratify: [error_type, realization]
+
+dev_tuning:                  # ECGJudge chỉnh trên dev ∩ loại lỗi dev
+  n: 1000
+
+ecgjudge:
+  max_tokens: 1024
+  temperature: 0.0
+  json_retry: 1
+  same_budget_temperature: 0.7
+  same_budget_seeds: [1, 2, 3, 4, 5, 6]
+
+rubrics:
+  max_tokens: 768
+  temperature: 0.0

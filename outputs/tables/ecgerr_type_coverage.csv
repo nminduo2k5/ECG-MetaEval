@@ -1,0 +1,15 @@
+error_type,n_ecg_eligible
+avb_grade,93
+bbb_swap,268
+certainty,1521
+contradiction,1745
+fabrication,1852
+meas:AXIS,1627
+meas:HR,1682
+meas:PR,1191
+meas:QRS,1153
+meas:QTc,1692
+mi_location,552
+negation,1834
+omission,1061
+rhythm_sub,1683

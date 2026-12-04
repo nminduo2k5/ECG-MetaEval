@@ -1,0 +1,16 @@
+# Mixed logistic model (mục 10). Usage: Rscript mixed_model.R <input.csv> <output.txt> [main|e4]
+suppressPackageStartupMessages(library(lme4))
+args <- commandArgs(trailingOnly = TRUE)
+d <- read.csv(args[1])
+mode <- ifelse(length(args) >= 3, args[3], "main")
+d$metric <- factor(d$metric); d$error_type <- factor(d$error_type); d$realization <- factor(d$realization)
+d$ecg_id <- factor(d$ecg_id)
+if (mode == "e4") {
+  d$crosses_threshold <- as.integer(as.logical(d$crosses_threshold))
+  m <- glmer(detected ~ metric + error_type + realization + scale(abs(delta)) + crosses_threshold + (1 | ecg_id),
+             data = d, family = binomial, control = glmerControl(optimizer = "bobyqa"))
+} else {
+  m <- glmer(detected ~ metric + error_type + realization + (1 | ecg_id),
+             data = d, family = binomial, control = glmerControl(optimizer = "bobyqa"))
+}
+sink(args[2]); print(summary(m)); print(confint(m, method = "Wald")); sink()

@@ -1,0 +1,30 @@
+# Dữ liệu gốc: KHÔNG commit (giấy phép + dung lượng)
+data/
+outputs/raw/
+outputs/cache/
+outputs/generation/
+ecgerr/*.parquet
+ecgerr/*.jsonl
+ecgerr/rewrites/
+outputs/*.parquet
+outputs/osf/
+logs/
+annotations/private/
+checkpoints/
+*.safetensors
+*.bin
+*.pt
+*.ckpt
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

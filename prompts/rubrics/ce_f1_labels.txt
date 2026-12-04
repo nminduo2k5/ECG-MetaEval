@@ -1,0 +1,16 @@
+# BẢN TÁI TẠO — CE-F1 kiểu ECG-Chat: LLM mở gán nhãn Disease / Form / Rhythm cho TỪNG báo cáo, rồi tính F1.
+# TODO(04/12): đối chiếu cách gán nhãn của ECG-Chat; ghi nguồn.
+---
+Label one ECG report with SCP-ECG codes, in three groups:
+- disease: diagnostic codes (kind = diagnostic in the list);
+- form: waveform / morphology codes (kind = form);
+- rhythm: rhythm codes (kind = rhythm).
+Include only findings the report states as PRESENT (ignore findings stated as absent). Use only codes from the list.
+
+SCP-ECG codes (code | kind | description):
+$SCP_LIST
+
+Return only JSON: {"disease": [codes], "form": [codes], "rhythm": [codes]}
+
+Report:
+$REPORT

@@ -1,0 +1,71 @@
+# Bảng luật nhất quán (mục 5.2). Áp sau mỗi phép cài lỗi chẩn đoán, TRỪ loại "contradiction".
+# Bổ sung dần; mỗi lần sửa ghi vào LOG.md.
+
+on_add:
+  AFIB:
+    drop_measurements: [PR]
+    drop_codes: [SR, SBRAD, STACH, SARRH]     # bỏ mô tả sóng P / nhịp xoang
+  AFLT:
+    drop_measurements: [PR]
+    drop_codes: [SR, SBRAD, STACH, SARRH]
+  SR:
+    drop_codes: [AFIB, AFLT]
+    set_measurement_if_missing:
+      PR: 160            # nhịp xoang cần có PR; dùng giá trị trung tính
+  CLBBB:
+    min_measurement: {QRS: 120}
+    raise_to: {QRS: 130}
+    drop_codes: [CRBBB, ILBBB, IRBBB]
+  CRBBB:
+    min_measurement: {QRS: 120}
+    raise_to: {QRS: 130}
+    drop_codes: [CLBBB, ILBBB, IRBBB]
+  ILBBB:
+    drop_codes: [CLBBB, CRBBB, IRBBB]
+  IRBBB:
+    drop_codes: [CLBBB, CRBBB, ILBBB]
+  3AVB:
+    drop_measurements: [PR]   # bỏ PR cố định
+    drop_codes: [1AVB, 2AVB]
+  2AVB:
+    drop_codes: [1AVB, 3AVB]
+  1AVB:
+    min_measurement_exclusive: {PR: 200}
+    raise_to: {PR: 220}
+    drop_codes: [2AVB, 3AVB]
+  STACH:
+    min_measurement_exclusive: {HR: 100}
+    raise_to: {HR: 110}
+  SBRAD:
+    max_measurement_exclusive: {HR: 60}
+    lower_to: {HR: 52}
+
+# Lỗi số đo chỉ đổi số. Để C- không mâu thuẫn, chỉ chọn ECG mà báo cáo KHÔNG có phát biểu
+# phụ thuộc vào trường bị đổi (mục 5.2, hai dòng cuối bảng luật).
+measurement_exclude_codes:
+  PR: [1AVB, 2AVB, 3AVB, LPR, WPW, AFIB, AFLT, PACE]
+  QRS: [CLBBB, CRBBB, ILBBB, IRBBB, IVCD, WPW, PACE, ABQRS]
+  QTc: [LNGQT]
+  QT: [LNGQT]
+  AXIS: [LAFB, LPFB]
+  HR: [STACH, SBRAD, SVTAC, PSVT, AFLT]
+
+# Từ khóa tương ứng cho báo cáo máy MIMIC (không có mã SCP).
+mimic_measurement_exclude_keywords:
+  PR: ["av block", "a-v block", "prolonged pr", "wpw", "pre-excitation", "atrial fibrillation", "atrial flutter", "pacemaker", "paced"]
+  QRS: ["bundle branch block", "bbb", "intraventricular conduction", "ivcd", "wpw", "paced", "pacemaker", "wide qrs"]
+  QTc: ["prolonged qt", "long qt", "qt prolongation"]
+  QT: ["prolonged qt", "long qt", "qt prolongation"]
+  AXIS: ["axis deviation", "fascicular block", "hemiblock", "lafb", "lpfb", "axis"]
+  HR: ["tachycardia", "bradycardia"]
+
+# Luật mâu thuẫn nội tại (Struct-Rule kiểm tra trên riêng ứng viên; dùng cả cho agent 6).
+contradiction_rules:
+  - {id: afib_with_pr, if_codes_any: [AFIB, AFLT], if_measurement_present: PR, text: "Atrial fibrillation/flutter but a PR interval is reported"}
+  - {id: 3avb_with_pr, if_codes_any: [3AVB], if_measurement_present: PR, text: "Third-degree AV block but a fixed PR interval is reported"}
+  - {id: bbb_narrow_qrs, if_codes_any: [CLBBB, CRBBB], if_measurement_below: {QRS: 120}, text: "Complete bundle branch block with QRS < 120 ms"}
+  - {id: 1avb_short_pr, if_codes_any: [1AVB], if_measurement_at_most: {PR: 200}, text: "First-degree AV block with PR <= 200 ms"}
+  - {id: stach_slow, if_codes_any: [STACH], if_measurement_at_most: {HR: 100}, text: "Sinus tachycardia with HR <= 100 bpm"}
+  - {id: sbrad_fast, if_codes_any: [SBRAD], if_measurement_at_least: {HR: 60}, text: "Sinus bradycardia with HR >= 60 bpm"}
+  - {id: lngqt_short, if_codes_any: [LNGQT], if_measurement_at_most: {QTc: 450}, text: "Long QT with QTc <= 450 ms"}
+  - {id: sr_and_afib, if_codes_all: [SR, AFIB], text: "Sinus rhythm and atrial fibrillation stated together"}

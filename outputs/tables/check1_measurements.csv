@@ -1,0 +1,7 @@
+field,n_fold9_10,pct_has_12sl,pct_has_unig,pct_has_both,pct_agree_of_all,pct_agree_of_both,tolerance,median_abs_diff,decision
+HR,4381,100.0,100.0,100.0,99.0,99.0,5,0.0,keep
+PR,4381,90.9,99.9,90.9,72.6,79.8,10,4.0,keep
+QRS,4381,100.0,99.9,99.9,92.7,92.8,10,4.0,keep
+QT,4381,100.0,100.0,100.0,94.2,94.2,25,6.0,keep
+QTc,4381,100.0,100.0,100.0,92.3,92.3,25,6.0,keep
+AXIS,4381,99.5,100.0,99.5,97.7,98.2,15,1.0,keep

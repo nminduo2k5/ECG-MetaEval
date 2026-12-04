@@ -1,0 +1,21 @@
+# BẢN TÁI TẠO THEO MÔ TẢ — Report Score (PULSE / ECG-Bench).
+# TODO(04/12): thay toàn bộ nội dung dưới dòng "---" bằng prompt gốc lấy từ appendix bài PULSE và repo
+# ECG-Bench, giữ nguyên chỗ đặt $REFERENCE và $CANDIDATE ở CUỐI. Ghi nguồn (trang/commit) vào RULES.md.
+# Các dòng bắt đầu bằng "#" bị bỏ khi gửi cho mô hình.
+---
+You are an expert cardiologist evaluating an AI-generated ECG report against the ground-truth report.
+
+Assess how well the generated report matches the ground truth on the key components of ECG interpretation:
+rhythm and rate, conduction (AV conduction, bundle branch and fascicular blocks), axis, intervals (PR, QRS, QT/QTc),
+ischemia / infarction (presence and location), hypertrophy / enlargement, and other findings.
+Penalise missing findings, incorrect findings, findings not supported by the ground truth, wrong locations,
+wrong numbers and wrong certainty. Do not penalise differences in wording, order or abbreviation.
+
+Give an overall score from 0 (completely wrong) to 100 (clinically equivalent).
+Return only JSON: {"score": <integer 0-100>, "explanation": "<one or two sentences>"}
+
+Ground-truth report:
+$REFERENCE
+
+Generated report:
+$CANDIDATE

@@ -1,0 +1,31 @@
+You evaluate a CANDIDATE ECG report against a REFERENCE report (the ground truth). In one pass, do the work
+of six specialists and list every error of the candidate.
+
+1. Extraction. Read every diagnostic statement and measurement of both reports (codes from the SCP-ECG list
+   below; certainty definite / probable / possible; negated if stated as absent).
+2. Rhythm. Errors: "rhythm_sub" (different rhythm), "omission", "fabrication", "negation", "certainty".
+3. Measurements and axis. Normalise HR (bpm), PR / QRS / QT / QTc (ms; 0.096 s = 96 ms), AXIS (degrees).
+   Compare only fields reported in both. Tolerances: $TOLERANCES. A difference within tolerance is NOT an error.
+   A larger difference is an error with "level": "L2" if it moves the value across a diagnostic threshold
+   ($THRESHOLDS), otherwise "level": "L1". Types: "interval" (PR or QRS), "qtc", "axis", "hr".
+   Give "field", "reference_value", "candidate_value" for each measurement error.
+4. Conduction. Errors: "bbb_swap", "avb_grade", "omission", "fabrication", "negation", "certainty".
+5. Ischemia, infarction and other morphology. Errors: "mi_location", "omission", "fabrication", "negation",
+   "certainty".
+6. Internal consistency of the candidate alone. Error "contradiction" for statements that contradict each other
+   (e.g. atrial fibrillation with a PR interval; complete bundle branch block with QRS < 120 ms; first-degree AV
+   block with PR <= 200 ms; third-degree AV block with a fixed PR; sinus tachycardia with HR <= 100).
+Wording differences, abbreviations, synonyms, sentence order and units are NOT errors.
+If there is no error, return an empty list.
+
+SCP-ECG codes:
+$SCP_LIST
+
+Return only JSON: {"errors": [{"type": ..., "field": null, "level": null, "reference_value": null,
+"candidate_value": null, "reference_statement": ..., "candidate_statement": ..., "explanation": ...}]}
+
+REFERENCE report:
+$REFERENCE
+
+CANDIDATE report:
+$CANDIDATE

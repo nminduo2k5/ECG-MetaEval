@@ -1,0 +1,26 @@
+# Môi trường chính (máy GPU, Linux, Python 3.11). Xem mục 2.1 của kế hoạch.
+# Sau khi cài: pip freeze > env/requirements-lock.txt và commit file đó.
+vllm
+pandas
+numpy
+scipy
+scikit-learn
+statsmodels
+pyarrow
+pyyaml
+tqdm
+wfdb
+sacrebleu==2.6.0
+rouge-score==0.1.2
+nltk
+pycocoevalcap
+bert-score
+transformers
+datasets
+accelerate
+krippendorff
+matplotlib
+openai
+langdetect
+openpyxl
+pytest

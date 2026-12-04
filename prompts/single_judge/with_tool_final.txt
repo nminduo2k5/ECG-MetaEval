@@ -1,0 +1,28 @@
+Step 2 of 2. You evaluate a CANDIDATE ECG report against a REFERENCE report (the ground truth) and list every
+error of the candidate. The measurements have ALREADY been compared by a deterministic tool; its result is
+given below and is correct. Do not report measurement differences yourself.
+
+Do the work of these specialists:
+1. Extraction of every diagnostic statement of both reports (SCP-ECG codes below; certainty definite /
+   probable / possible; negated if stated as absent).
+2. Rhythm. Errors: "rhythm_sub", "omission", "fabrication", "negation", "certainty".
+3. Conduction. Errors: "bbb_swap", "avb_grade", "omission", "fabrication", "negation", "certainty".
+4. Ischemia, infarction and other morphology. Errors: "mi_location", "omission", "fabrication", "negation",
+   "certainty".
+5. Internal consistency of the candidate alone. Error "contradiction" (e.g. atrial fibrillation with a PR
+   interval; complete bundle branch block with QRS < 120 ms; first-degree AV block with PR <= 200 ms).
+Wording differences, abbreviations, synonyms, sentence order and units are NOT errors.
+
+Measurement comparison computed by the tool:
+$TOOL_RESULT
+
+SCP-ECG codes:
+$SCP_LIST
+
+Return only JSON: {"errors": [{"type": ..., "reference_statement": ..., "candidate_statement": ..., "explanation": ...}]}
+
+REFERENCE report:
+$REFERENCE
+
+CANDIDATE report:
+$CANDIDATE

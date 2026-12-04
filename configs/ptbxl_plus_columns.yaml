@@ -1,0 +1,70 @@
+# Tên cột số đo trong PTB-XL+ (features/*.csv). Trang PhysioNet không liệt kê tên cột.
+# Đã đối chiếu ngày 04/12/2026 với features/feature_description.csv và header 3 tệp đặc trưng (v1.0.1):
+# PTB-XL+ dùng tên cột THỐNG NHẤT cho mọi thuật toán (cột `id` của feature_description.csv);
+# tên gốc của từng thuật toán nằm ở các cột unig_feature / 12sl_feature / ecgdeli_feature.
+# Loader báo lỗi kèm danh sách ứng viên nếu một cột không tồn tại.
+#
+# Đề cương mới xác nhận một cột: PQ_Int_Global (tệp ECGDeli).
+# 04/12: đã nạp thật bằng scripts/01b_inspect_ptbxl_plus.py (12SL 21.799 ECG, Uni-G 21.795, ECGDeli 21.799) và
+# mở labels/12sl_statements.csv + 2 tệp ánh xạ + snomed_description.csv. Dữ liệu đã qua SHA256 (368.764 tệp).
+verified: true
+
+id_column: ecg_id
+
+algorithms:
+  12sl:
+    file: features/12sl_features.csv
+    columns:
+      HR: HR__Global             # 12SL gốc: "$ HR_Ventr_Global" (nhịp thất)
+      PR: PR_Int_Global          # 12SL gốc: PR_Interval
+      QRS: QRS_Dur_Global        # 12SL gốc: QRS_Duration
+      QT: QT_Int_Global          # 12SL gốc: QT_Interval
+      QTc: QT_IntBazett_Global   # 12SL gốc: QTc_Bazett. Không dùng QT_IntCorr_Global: công thức không ghi rõ
+      AXIS: R_AxisFrontal_Global # 12SL gốc: RAxis = trục QRS mặt phẳng trán. Tệp 12SL KHÔNG có QRS_AxisFront_Global
+  unig:
+    file: features/unig_features.csv
+    columns:
+      HR: HR__Global             # Uni-G gốc: GM_Display_Heart_Rate
+      PR: PR_Int_Global          # Int_PR_Interval
+      QRS: QRS_Dur_Global        # OnOff_QRS_Duration
+      QT: QT_Int_Global          # Int_QT_Interval
+      QTc: QT_IntBazett_Global   # QTc_Bazett: cùng công thức với 12SL (và với QTc MIMIC trong data/mimic.py)
+      AXIS: QRS_AxisFront_Global # GM_QrsFrontalAxis
+  ecgdeli:
+    file: features/ecgdeli_features.csv
+    columns:
+      PR: PQ_Int_Global          # đã xác nhận trong đề cương (ECGDeli gốc: PQi_max)
+      QRS: QRS_Dur_Global        # QRSd_max
+      QT: QT_Int_Global          # QTi_max
+      # Không có HR__Global, QT_IntBazett_Global hay trục QRS trong tệp ECGDeli (có RR_Mean_Global, QT_IntFramingham_Global, HA__Global)
+    note: "ECGDeli cho trung vị và khoảng tứ phân vị qua các nhịp; không dùng làm nguồn chính."
+
+# Hai thuật toán dùng để kiểm tra khớp (Kiểm tra 1) và lấy trung bình (mục 5.1)
+primary_pair: [12sl, unig]
+
+# Ngân hàng câu 12SL. Đã mở tệp (04/12): CHỈ CÓ MÃ, không có câu chữ.
+# Cột: ecg_id, statements (list mã), statements_cat (mã gộp thành từng phát biểu, nối bằng ';',
+# vd 'PO;LAE', 'SRTH;MSAR'), statements_ext, statements_ext_snomed.
+statements:
+  file: labels/12sl_statements.csv
+  code_column: statements_cat
+  text_column: null
+  # Câu chữ: cột FullText của tệp ánh xạ (vd PO = "Possible", LAE = "Left atrial enlargement"
+  # -> "Possible left atrial enlargement"). Ghép trong src/ecgmeta/data/snomed_bridge.py (render_group).
+  code_text_source: labels/mapping/12slv23ToSNOMED.csv
+mapping:
+  ptbxl_to_snomed: labels/mapping/ptbxlToSNOMED.csv     # dòng lệch số cột: đọc bằng csv, không bằng pandas
+  12sl_to_snomed: labels/mapping/12slv23ToSNOMED.csv    # có BOM: encoding utf-8-sig
+  snomed_description: labels/snomed_description.csv     # snomed_id -> danh sách tổ tiên ("Is a")
+
+# Cầu nối SNOMED 12SL -> SCP (kế hoạch dòng 172). Quy tắc: docstring của src/ecgmeta/data/snomed_bridge.py
+# và RULES.md mục 14. Bảng kiểm: outputs/tables/check_snomed_bridge.csv (scripts/02_data_checks.py --only bridge).
+snomed_bridge:
+  fit_folds: [1, 2, 3, 4, 5, 6, 7, 8]   # đồng xuất hiện chỉ tính trên fold 1-8; không đụng fold 9-10
+  min_cooccurrence: 0.05                 # mã SCP phải đi cùng phát biểu ở >= 5% ECG, không thì coi là ánh xạ sai
+  # Mã 12SL không có SNOMED id nhưng không chứa chẩn đoán (nối câu, mức chắc chắn, tuổi nhồi máu)
+  modifiers: [AU, AC, PO, CRO, $SWITH, $SAND, $SOR, OCC, FREQ, CSEC]
+  # Mã 12SL có nội dung nhưng không có mã SCP tương ứng (trục, nhịp không xác định): nhãn rỗng là đúng
+  no_scp_code: [RAD, RAD5, INDAX, UR]
+  # Mọi mã 12SL không SNOMED id còn lại (QRSV, LVH3, LVH, 2ST, CORNPROD, SOKOLYON, RAVL, ROMESTES, ...) = chưa biết:
+  # phát biểu chứa chúng không vào dữ liệu huấn luyện B.

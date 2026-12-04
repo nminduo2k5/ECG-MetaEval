@@ -1,0 +1,410 @@
+# RULES — ECG-MetaEval: quy tắc cố định trước
+
+Các giá trị đề xuất trong kế hoạch (dung sai trục ±15° và nhịp tim ±5 bpm; cách chọn ngưỡng FAR; ánh xạ L0/L1/L2 → mức nghiêm trọng; trọng số 3/2/1; định nghĩa ngân sách với temperature 0,7) **đã duyệt ngày 03/12/2026**.
+
+File này được commit và gắn tag `rules-frozen` **trước** khi bất kỳ metric nào chạy trên ECG held-out (quy tắc vàng 1), rồi tải lên OSF. Mọi giá trị số dưới đây lấy từ `configs/*.yaml`; code chỉ đọc giá trị từ các file đó. Sau khi gắn tag, mọi thay đổi chỉ được ghi vào mục **Sai lệch so với kế hoạch** ở cuối file, kèm ngày và lý do.
+
+Chỗ nào còn ghi **giá trị tạm** là phần chưa có trong đề cương hoặc chưa tra được nguồn. Mỗi chỗ ghi rõ sẽ thay bằng gì và trước ngày nào.
+
+---
+
+## 1. Phạm vi
+
+Làm đủ toàn bộ thiết kế của đề cương (bản 19/11/2026), không cắt phạm vi.
+
+| Thực nghiệm | Quy mô |
+|---|---|
+| E1, E2, E3 | ~2.000 ECG gốc, ~30.000 bộ ba, ≥ 500 bộ ba mỗi loại lỗi, 3 cách hiện thực hóa (template, ngân hàng câu thật, LLM viết lại) |
+| E4 | 5 trường số đo × L0/L1/L2 trên PTB-XL, lặp lại trên ~1.000 bản ghi MIMIC-IV-ECG |
+| E5 | 4 backbone × mọi rubric LLM-judge × 5.000 bộ ba; 3 lần chạy; so mức nén |
+| E6 | ECGJudge + 4 đối chứng + 5 ablation trên 5.000 bộ ba held-out |
+| E7 | 3 mô hình × 1.000 ECG fold 10 × {ECG thật, tín hiệu xóa về 0, ECG bệnh nhân khác} + template cố định |
+| E8 | Cùng nội dung, tham chiếu tiếng Đức và tiếng Anh |
+| E9 | 100 ECG × 3 mô hình = 300 báo cáo; 20% gán nhãn đôi |
+| Metric | 15 metric + Struct-Rule + ECGJudge (mục 11) |
+
+Đề cương cho phép giảm còn 1.000 ECG nếu chậm hơn 2 lần ước lượng. Chỉ dùng phương án này khi đã hết cách tăng thông lượng và thầy đồng ý; nếu dùng thì ghi vào mục Sai lệch.
+
+## 2. Seed và danh sách chia dữ liệu
+
+| Việc | Seed |
+|---|---|
+| Chia dev / held-out, chọn E7/E9, MIMIC | 20261204 |
+| Sinh lỗi ECGErr | 20261205 |
+| Chọn style template | 20261206 |
+| LLM viết lại | 20261207 |
+| Chọn 5.000 bộ ba E5/E6 và 1.000 bộ ba chỉnh ECGJudge | 20261208 |
+| Ghép ECG bệnh nhân khác (E7) | 20261209 |
+| Mẫu kiểm tra thủ công E1 | 20261210 |
+| Bảng gán nhãn E9 | 20261211 |
+| Chọn câu trong ngân hàng câu | 20261212 |
+| Bootstrap | 20261204 |
+
+Các file chia dữ liệu nằm trong `splits/`, do `scripts/03_make_splits.py` và `scripts/07_ecgerr.py eval-sets` sinh ra:
+
+| File | Nội dung |
+|---|---|
+| `dev.csv`, `heldout.csv` | Tập gốc fold 9–10, ~400 ECG mỗi siêu lớp (NORM, MI, STTC, CD, HYP). ECG phải có mã SCP và ít nhất một trường số đo khớp. Chia 50/50 bằng `StratifiedGroupKFold` theo `patient_id`, phân tầng theo siêu lớp; không bệnh nhân nào nằm ở cả hai nửa (code có assert). Siêu lớp chính = `diagnostic_class` của mã chẩn đoán có likelihood cao nhất. Lấy `min(400, số ECG đủ điều kiện)` mỗi siêu lớp. Kết quả 04/12: 1.852 ECG (dev 913 / held-out 939). HYP chỉ có 252 ECG fold 9–10 mang siêu lớp chính HYP nên lấy cả 252; bốn siêu lớp kia đủ 400. |
+| `e7.csv`, `e9.csv`, `e7_swap.csv` | 1.000 ECG fold 10; 100 ECG E9 thuộc nửa held-out (phân tầng siêu lớp); mỗi ECG E7 ghép cố định với một ECG E7 của bệnh nhân khác |
+| `mimic_dev.csv`, `mimic_heldout.csv` | 1.000 bản ghi có QRS, nhịp tim hợp lệ và báo cáo máy, mỗi bệnh nhân một bản ghi, chia 50/50 theo `subject_id` |
+| `e8.csv` | ECG trong tập gốc có báo cáo gốc tiếng Đức (langdetect, xác suất ≥ 0,90) |
+| `eval5000.csv` | 5.000 bộ ba trên ECG held-out, phân tầng theo loại lỗi × cách hiện thực hóa; E5 và E6 dùng chung |
+| `dev_tuning.csv` | ~1.000 bộ ba thuộc ECG dev ∩ loại lỗi dev, dùng để chỉnh ECGJudge |
+
+## 3. Taxonomy 13 loại lỗi
+
+Cột dev/held-out chép từ bảng mục 6.1 của đề cương. Đề cương tự xếp ba loại: bỏ sót → dev, mức độ chắc chắn → held-out, sai nhịp tim → dev.
+
+| Loại lỗi | Mã | Họ | Dev / held-out | Mức nghiêm trọng | Thứ tự thay thế (E3) |
+|---|---|---|---|---|---|
+| Thay nhịp | `rhythm_sub` | chẩn đoán | dev | critical | significant |
+| Sai block nhánh | `bbb_swap` | chẩn đoán | held-out | significant | significant |
+| Sai mức block AV | `avb_grade` | chẩn đoán | dev | critical | critical |
+| Sai vùng nhồi máu | `mi_location` | chẩn đoán | held-out | significant | minor |
+| Bỏ sót | `omission` | chẩn đoán | **dev** (đề cương) | critical | significant |
+| Bịa | `fabrication` | chẩn đoán | held-out | significant | critical |
+| Phủ định | `negation` | chẩn đoán | dev | critical | critical |
+| Mức độ chắc chắn | `certainty` | chẩn đoán | **held-out** (đề cương) | minor | minor |
+| Sai QRS, PR | `interval` | số đo | dev | theo L-mức | theo L-mức |
+| Sai QTc | `qtc` | số đo | held-out | theo L-mức | theo L-mức |
+| Sai trục | `axis` | số đo | held-out | theo L-mức | theo L-mức |
+| Sai nhịp tim | `hr` | số đo | **dev** (đề cương) | theo L-mức | theo L-mức |
+| Mâu thuẫn nội tại | `contradiction` | nhất quán | held-out | significant | minor |
+
+> **Giá trị tạm, sẽ thay trước khi gắn tag (04/12).** Cột dev/held-out và mức nghiêm trọng của 10 loại không in đậm hiện là đề xuất của code. Phải chép nguyên bảng 6.1 của đề cương vào `configs/taxonomy.yaml` (đổi `split_source` thành "đề cương 6.1") rồi sửa bảng này cho khớp. `scripts/04_freeze_rules.py` sẽ không cho gắn tag khi còn `split_source: TODO`.
+
+Phép biến đổi của từng loại (cặp thay thế, mã được bịa, mã được phủ định, nhóm likelihood) nằm trong `configs/taxonomy.yaml`, mục `transforms`.
+
+## 4. Ngưỡng chẩn đoán
+
+Theo đề cương mục 3.5, đối chiếu AHA/ACCF/HRS 2009 phần III và IV.
+
+| Trường | Ngưỡng | Ghi chú | Nguồn |
+|---|---|---|---|
+| PR | > 200 ms | Block AV độ 1 | AHA/ACCF/HRS 2009 phần III, tr. __ |
+| QRS | ≥ 120 ms | QRS rộng / block nhánh | phần III, tr. __ |
+| QTc | > 500 ms (phân tích chính, không phụ thuộc giới); 450 ms nam / 460 ms nữ (phân tích phụ) | | phần IV, tr. __ |
+| Trục | < −30° và > +90° | Lệch trái / lệch phải | phần III, tr. __ |
+| Nhịp tim | < 60 và > 100 bpm | Chậm / nhanh | phần III, tr. __ |
+
+> **Giá trị tạm:** còn thiếu số trang. Sẽ điền từ văn bản AHA/ACCF/HRS 2009 phần III và IV trước khi gắn tag (04/12).
+
+## 5. Dung sai đo (L0)
+
+| Trường | Dung sai | Nguồn |
+|---|---|---|
+| PR | ±10 ms | IEC 60601-2-25 (trích lại arXiv 1805.05913) |
+| QRS | ±10 ms | IEC 60601-2-25 |
+| QT, QTc | ±25 ms | IEC 60601-2-25 |
+| Nhịp tim | ±5 bpm | Đề xuất theo DeepECG-Tok; đã duyệt ngày 03/12/2026 |
+| Trục | ±15° | Đề xuất; đã duyệt ngày 03/12/2026 |
+
+> **Giá trị tạm:** đề cương yêu cầu lấy số cuối từ văn bản chuẩn IEC 60601-2-25 và Kligfield 2018. Nếu văn bản cho số khác, thay trước khi gắn tag và ghi lại.
+
+Khi kiểm tra 12SL và Uni-G có khớp nhau không (Kiểm tra 1), dùng cùng các dung sai này.
+
+### 5.1. Sinh lỗi số đo L0/L1/L2 có ghép cặp cùng độ lớn
+
+Với mỗi trường, mỗi độ lệch Δ và mỗi hướng:
+
+- **L2**: chọn ECG có giá trị gốc nằm trong khoảng [T − Δ, T), rồi cộng Δ để giá trị mới vượt ngưỡng T.
+- **L1**: chọn ECG có giá trị gốc + Δ < T, rồi cộng Δ (không vượt ngưỡng).
+- Ghép mỗi cặp L1 với một cặp L2 có cùng Δ (`pair_id`).
+- **L0**: độ lệch d với |d| ≤ dung sai. Lưu riêng, không gộp vào FAR ngôn ngữ.
+- Chiều giảm làm tương tự với ngưỡng dưới.
+
+| Trường | Δ (L1/L2) | d (L0) | Hướng | Ngưỡng dùng |
+|---|---|---|---|---|
+| PR | 15, 20, 25, 30, 40 ms | 5, 8, 10 | lên | 200 |
+| QRS | 15, 20, 25, 30, 40 ms | 5, 8, 10 | lên | 120 |
+| QTc | 30, 40, 50, 60, 80 ms | 10, 15, 20, 25 | lên | 500 |
+| Trục | 20, 30, 40, 50, 60° | 5, 10, 15 | lên và xuống | +90 / −30 |
+| Nhịp tim | 8, 10, 15, 20, 25 bpm | 2, 3, 5 | lên và xuống | 100 / 60 |
+
+Lỗi số đo chỉ đổi con số. Chỉ chọn ECG mà báo cáo **không** có phát biểu phụ thuộc vào trường bị đổi. Ví dụ: không đổi PR khi báo cáo có 1AVB, AFIB hay WPW; không đổi nhịp tim khi có STACH hay SBRAD. Danh sách đầy đủ ở `configs/consistency.yaml`, mục `measurement_exclude_codes`. Với MIMIC, dùng từ khóa trong báo cáo máy thay cho mã SCP.
+
+## 6. Mức nghiêm trọng cho lỗi số đo
+
+Đã duyệt ngày 03/12/2026.
+
+| Mức | Mức nghiêm trọng |
+|---|---|
+| L0 | Không phải lỗi (báo cáo riêng) |
+| L1 | minor |
+| L2 | significant |
+| L2 của QTc vượt 500 ms | critical |
+
+Mức nghiêm trọng của lỗi chẩn đoán lấy theo loại lỗi (mục 3). Phân tích bền vững của E3 dùng cột "Thứ tự thay thế".
+
+## 7. Trọng số và công thức điểm
+
+Đã duyệt ngày 03/12/2026. Struct-Rule và ECGJudge dùng chung.
+
+- Trọng số: critical = 3, significant = 2, minor = 1, không phải lỗi = 0.
+- Điểm báo cáo = `1 − W / (W + K)`, với W = tổng trọng số các lỗi tìm được và **K = 3**. Báo cáo không có lỗi được điểm 1. Điểm giảm dần khi W tăng.
+- Không đổi công thức này sau khi gắn tag.
+
+## 8. Ngưỡng FAR
+
+Đã duyệt ngày 03/12/2026.
+
+1. Với mỗi metric, mức tụt của một cặp đối chứng = `score(C⁺,R) − score(biến thể cùng nghĩa,R)`.
+2. Ngưỡng **δ** của metric = **0,5 × trung vị mức tụt** `score(C⁺,R) − score(C⁻,R)` mà metric đó cho trên các bộ ba có lỗi **significant** thuộc **ECG dev**. Nói cách khác, một thay đổi vô hại bị tính là báo động giả khi nó làm tụt điểm ít nhất bằng nửa một lỗi đáng kể điển hình.
+3. Giữ nguyên δ khi tính trên held-out.
+4. Nếu δ ≤ 0 hoặc không xác định (metric không phân biệt được lỗi), tính báo động giả là mọi lần tụt điểm > 0. Ghi rõ trong bảng.
+5. FAR = tỷ lệ cặp đối chứng có mức tụt ≥ δ. Có ba loại đối chứng: viết tắt ↔ đầy đủ, đổi thứ tự câu, đổi đơn vị (ms ↔ s).
+6. Cặp L0 báo cáo riêng (E4), không gộp vào FAR.
+7. Cặp tham chiếu Đức–Anh của E8 được báo cáo như một đối chứng cùng nghĩa riêng.
+8. ECGErr-MIMIC tính δ trên MIMIC dev.
+
+## 9. Các kiểm định
+
+Sao từ mục 7.3 của đề cương.
+
+- **D_p** = P[score(C⁺,R) > score(C⁻,R)], hòa tính 0,5. Luôn báo kèm tỷ lệ hòa.
+- **Bootstrap** 1.000 lần, lấy mẫu lại theo **ECG** (không theo bộ ba), seed 20261204. CI là percentile 2,5–97,5.
+- **Quy tắc quyết định**: một metric đạt khi D_p ≥ 0,8 và FAR ≤ 0,1. Báo cáo thêm ngưỡng D_p 0,7 và 0,9 để xem độ nhạy.
+- **H6**: paired bootstrap (cùng mẫu ECG ở mỗi vòng) của hiệu D_p(ECGJudge) − D_p(đối chứng). p một phía = tỷ lệ vòng có hiệu ≤ 0,05. Hiệu chỉnh Holm trong **họ 2**, gồm 4 đối chứng.
+- **H7a**: TOST giữa ECGJudge và Struct-Rule trên phần template, biên ±0,02. Tương đương khi CI 90% (percentile 5–95) nằm trọn trong [−0,02; 0,02].
+- **H7b**: hiệu ECGJudge − Struct-Rule > 0 trên phần ngân hàng câu và phần LLM.
+- **Họ 1**: kiểm định một phía D_p > 0,5 cho mọi ô metric × loại lỗi (gộp 3 cách hiện thực hóa) trên held-out. p = tỷ lệ vòng bootstrap có D_p ≤ 0,5; hiệu chỉnh Holm trên toàn bộ các ô (cột `p_holm_family1` của bảng E2).
+  > **Giá trị tạm:** đối chiếu định nghĩa họ 1 với mục 7.3 của đề cương trước khi gắn tag (04/12); nếu khác thì sửa theo đề cương.
+- **E3**: Kendall τb giữa mức tụt điểm và mức nghiêm trọng (none 0, minor 1, significant 2, critical 3). Vi phạm đơn điệu trên bộ 1/2/3 lỗi, tính theo hai cách: nghiêm (điểm không giảm ngặt) và yếu (điểm tăng).
+- **E4**: chênh lệch ngưỡng = D_p(L2) − D_p(L1) trên các cặp cùng Δ, bootstrap theo `pair_id`. Tỷ lệ phạt L0 tính theo hai cách: tụt > 0, và tụt ≥ δ.
+- **E7**: tỷ lệ thắng W = tỷ lệ ECG mà điểm báo cáo từ ECG thật > điểm điều kiện đối chứng (hòa 0,5), bootstrap theo ECG.
+- **E1**: khoảng Wilson 95%. **E9**: Cohen κ. **E5**: Krippendorff α (interval) giữa 3 lần chạy.
+- **H8**: Kendall giữa thứ hạng metric theo |τ thật| và theo D_p trên ECGErr. Đạt khi ≥ 0,6.
+- **Mô hình logistic hỗn hợp** (phân tích bền vững): `detected ~ metric + error_type + realization + (1 | ecg_id)`, bỏ các bộ hòa. E4 thêm `scale(|delta|) + crosses_threshold`. Chạy bằng R `lme4::glmer`; nếu không có R thì dùng `statsmodels` `BinomialBayesMixedGLM` và ghi rõ đó là ước lượng Bayes xấp xỉ.
+
+## 10. Định nghĩa ngân sách của judge đơn cùng ngân sách
+
+Đã duyệt ngày 03/12/2026.
+
+- Số lần gọi mô hình trên mỗi cặp bằng ECGJudge: **6 lần** (agent 1–6; agent 7 là code tất định).
+- Cùng trần `max_tokens` mỗi lần (1.024).
+- Nhiệt độ **0,7** với 6 seed khác nhau (1–6). Ở temperature 0, 6 lần gọi sẽ cho kết quả giống hệt nhau, nên vô nghĩa.
+- Điểm = **trung vị** của 6 điểm.
+- ECGJudge luôn gọi đủ 6 lần cho mọi cặp, kể cả khi agent 1 không trích được gì. Nhờ vậy số lần gọi của hai bên bằng nhau thật sự.
+
+Bốn đối chứng của ECGJudge:
+
+1. **Struct-Rule.**
+2. **Judge đơn cùng thông tin**: một prompt ghép toàn bộ hướng dẫn của agent 1–6, tổng hợp bằng cùng code của agent 7.
+3. **Judge đơn có công cụ**: hai bước. LLM chuẩn hóa số đo, code Python so sánh, rồi LLM kết luận với kết quả so sánh.
+4. **Judge đơn cùng ngân sách**: như mô tả ở trên.
+
+**Ablation**: bỏ lần lượt agent 2, 3, 4, 5, 6. Ablation được tính lại từ **cùng một lần chạy** ECGJudge, bằng cách bỏ đầu ra của agent tương ứng trước khi tổng hợp. Agent 1 vẫn chạy, nên ablation không tốn thêm GPU.
+
+JSON hỏng thì thử lại 1 lần. Nếu vẫn hỏng, tính như "không phát hiện lỗi" và ghi lại tỷ lệ này.
+
+## 11. Danh sách metric cuối và backbone
+
+| # | Metric | Họ | Triển khai |
+|---|---|---|---|
+| 1 | BLEU-4 | Chữ | `sacrebleu==2.6.0`, `sentence_bleu(cand, [ref])` mặc định, thang 0–100 |
+| 2 | ROUGE-L | Chữ | `rouge-score==0.1.2`, `RougeScorer(['rougeL'])` mặc định (không stemmer), `fmeasure` |
+| 3 | METEOR | Chữ | `nltk.translate.meteor_score` |
+| 4 | CIDEr-D | Chữ | Cài đặt CIDEr-D (σ = 6, n = 4), IDF trên toàn tập tham chiếu (ECGErr, MIMIC, E7) |
+| 5 | BERTScore | Nhúng | BiomedBERT (`microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext`), layer 12, F1; `xlm-roberta-large` (layer 17) cho E8 |
+| 6 | SCP-label F1 | Nhãn | Bộ trích B → F1 giữa tập mã |
+| 7 | F1-ECGBERT (bản tái tạo nếu không có trọng số gốc) | Nhãn | 4 đầu superclass/subclass/rhythm/form |
+| 8 | CE-F1 kiểu ECG-Chat (bản tái tạo) | Nhãn | LLM gán nhãn Disease/Form/Rhythm cho cả hai báo cáo → F1 |
+| 9 | Report Score (PULSE, ECG-Bench) | Judge ECG | Prompt gốc + backbone mở |
+| 10 | Rubric Grounded ECG Understanding (GEM, ECG-R1) | Judge ECG | Chỉ tiêu chí áp được cho so sánh hai báo cáo |
+| 11 | Judge DeepECG-Tok (bản tái tạo) | Judge ECG | identified/(identified+missed+hallucinated); từ điển SCP; HR ±5 bpm, PR/QT ±20 ms |
+| 12 | Rubric ECG-LLM | Judge ECG | Correctness/completeness/specificity thang 0–2 |
+| 13 | GREEN | Chuyển từ X-quang | `StanfordAIMI/GREEN-radllama2-7b` |
+| 14 | CRIMSON (bản tái tạo nếu chưa công khai) | Chuyển từ X-quang | Theo mô tả bài, backbone chính |
+| 15 | RaTEScore | Chuyển từ X-quang | Gói công khai của tác giả |
+| 16 | Struct-Rule | Luật | Bộ trích B + regex số đo + bảng luật; trọng số mục 7 |
+| 17 | ECGJudge | Đa tác tử | 6 agent LLM + tổng hợp tất định (mục 10) |
+
+Metric tái tạo luôn mang chữ **"bản tái tạo"** trong mọi bảng và hình. Code tự thêm nhãn này.
+
+> **Giá trị tạm:** prompt của #9, #10, #12, #14 trong `prompts/rubrics/` hiện là bản viết lại theo mô tả. Sẽ thay bằng prompt gốc (appendix bài báo hoặc repo) trước khi chạy backbone chính (10/12). Nếu không tìm được bản gốc, giữ bản hiện tại và ghi "bản tái tạo theo mô tả".
+
+**Backbone judge** (ghi tên, revision HF và mức nén vào `configs/models.yaml`):
+
+- ~8B full precision: Qwen3-8B, là backbone chính.
+- ~14B 8-bit: Qwen3-14B FP8. So mức nén với Qwen3-14B 4-bit (AWQ).
+- ~30B 4-bit: Qwen3-30B-A3B AWQ.
+- MedGemma 27B 4-bit.
+
+**Mô hình viết lại** phải khác họ với mọi judge: Llama-3.1-8B-Instruct. Họ thứ ba (~10% bộ ba, để kiểm tra hiệu ứng tự ưu tiên): Mistral-7B-Instruct-v0.3.
+
+Mọi lần gọi judge dùng temperature 0 (trừ đối chứng cùng ngân sách) và JSON schema (structured output). Với Qwen3 thì tắt chế độ "thinking".
+
+> **Giá trị tạm:** `revision` của mọi mô hình. Sẽ điền commit hash Hugging Face trước lần chạy đầu tiên của từng mô hình.
+
+## 12. Nguồn số đo
+
+**PTB-XL+ (nguồn chính).**
+
+- Mỗi trường lấy **trung bình của 12SL và Uni-G khi hai thuật toán khớp** trong dung sai (mục 5). Khi không khớp, ghi `meas_valid = false`.
+- Bộ lọc khớp áp **theo từng trường**, không theo cả bản ghi.
+- Loại bỏ giá trị ngoài khoảng sinh lý hợp lý. Ví dụ PR 60–400 ms, trục −180° đến 180°; xem `plausible_ranges`.
+- Tên cột: `configs/ptbxl_plus_columns.yaml` (`verified: true`, 04/12).
+  - Đã đối chiếu với `features/feature_description.csv`, rồi nạp thật bằng `scripts/01b_inspect_ptbxl_plus.py`.
+  - PTB-XL+ dùng tên cột thống nhất cho mọi thuật toán: `HR__Global`, `PR_Int_Global`, `QRS_Dur_Global`, `QT_Int_Global`, `QT_IntBazett_Global`.
+  - Trục: 12SL dùng `R_AxisFrontal_Global`, Uni-G dùng `QRS_AxisFront_Global`.
+  - ECGDeli không có nhịp tim, QTc hay trục, nên chỉ dùng để tham khảo.
+
+**MIMIC-IV-ECG v1.0** (kiểm chứng ngoài cho E4; chỉ dùng `machine_measurements.csv`):
+
+| Trường | Công thức |
+|---|---|
+| PR | `qrs_onset − p_onset` (ms) |
+| QRS | `qrs_end − qrs_onset` (ms) |
+| QT | `t_end − qrs_onset` (ms) |
+| Nhịp tim | `60.000 / rr_interval` (bpm, RR tính bằng ms) |
+| QTc | QT / √(RR/1000), công thức Bazett |
+| Trục | `qrs_axis` (độ) |
+
+Tên cột đã đối chiếu với `machine_measurements_data_dictionary.csv` (04/12): đủ 9 cột số đo, đơn vị ms (trục: độ), cộng `report_0`…`report_17`. Tệp có 800.035 bản ghi của 161.352 bệnh nhân, SHA256 khớp với `SHA256SUMS.txt` của PhysioNet.
+
+Giá trị canh 29999, và thời điểm âm (không áp cho trục), được coi là thiếu. Canh 29999 có thật trong dữ liệu: `p_onset` 123.434 dòng, `p_end` 230.323, `qrs_axis` 2.458, các mốc QRS/T khoảng 1.100–1.350. Tham chiếu R của ECGErr-MIMIC gồm các câu báo cáo máy `report_0`…`report_17` của chính bản ghi, cộng câu số đo dựng bằng template. Ghi chú của bác sĩ MIMIC chưa phát hành nên không dùng. ECGErr-MIMIC được lưu và đóng gói **tách riêng** khỏi dữ liệu PTB-XL vì hai bộ có giấy phép khác nhau (ODbL và CC BY 4.0).
+
+**Likelihood của PTB-XL → mức chắc chắn**:
+
+| Likelihood | Mức chắc chắn |
+|---|---|
+| 90–100 | khẳng định |
+| 50–89 | probable |
+| 1–49 | possible |
+| 0 (không rõ) | khẳng định |
+
+## 13. ECGErr: hiện thực hóa và bộ kiểm tra A
+
+- **Template**: R = render(cấu trúc gốc, style A). C⁺ = render(cấu trúc gốc, style B), với B ≠ A và code bảo đảm C⁺ ≠ R. C⁻ = render(cấu trúc có lỗi, **cùng style B**).
+- **Ngân hàng câu thật**:
+  - Nguồn là câu tiếng Anh trong cột `report` của PTB-XL, chỉ lấy ECG fold 1–8 ngoài tập gốc, cộng phát biểu 12SL của chính các ECG đó.
+  - `labels/12sl_statements.csv` chỉ có mã, không có câu chữ. Câu của một phát biểu (cột `statements_cat`, vd `PO;LAE`) là FullText của các mã trong `labels/mapping/12slv23ToSNOMED.csv` ghép lại ("Possible left atrial enlargement").
+  - Chỉ giữ câu mà bộ A tìm ra đúng một mã và không có số đo, sau đó lọc tay 5–10 câu mỗi mã. Câu 12SL còn phải qua cầu nối SNOMED (mục 14, quyết định 17): mã bộ A tìm ra phải là ứng viên SNOMED của phát biểu, nếu không thì bỏ.
+  - R và C⁺ chọn câu theo hai seed khác nhau. Mã nào không có câu trong ngân hàng thì dùng template cho mã đó.
+- **LLM viết lại**:
+  - R giữ nguyên template style A. C⁺ và C⁻ (template style B) được viết lại **riêng rẽ**, mỗi cái một lần gọi, temperature 0,7.
+  - Đầu ra chỉ được làm sạch tất định: bỏ câu dẫn "Here is…" và dấu ngoặc bao quanh.
+- **Bộ kiểm tra A**:
+  - Thuần luật, độc lập với bộ B.
+  - Thành phần: từ điển cụm từ SCP (cụm dài nhất thắng; chịu được gạch nối và số nhiều), regex số đo (nhận cả ms và s), phủ định kiểu NegEx (cửa sổ 5 từ trước cụm, kèm các cụm phủ định đứng sau), và từ chỉ mức chắc chắn (`configs/certainty.yaml`).
+  - Luật giữ một bộ ba:
+    - R hợp lệ: A(R) == cấu trúc gốc.
+    - C⁺ giữ: A(C⁺) == A(R) về mã, số đo, phủ định và mức chắc chắn.
+    - C⁻ giữ: A(C⁻) − A(C⁺) đúng bằng phép biến đổi đã cài (kể cả các chỉnh sửa theo luật nhất quán), không thêm thay đổi nào khác, và không rỗng.
+- **Luật nhất quán**: `configs/consistency.yaml`. Áp sau mỗi phép cài lỗi chẩn đoán, trừ loại "mâu thuẫn nội tại". Ví dụ: đổi sang AFIB thì bỏ PR và nhịp xoang; đổi sang CLBBB/CRBBB thì nâng QRS lên 130 nếu QRS < 120; đổi sang 1AVB thì nâng PR lên 220 nếu PR ≤ 200.
+- **Tỷ lệ giữ lại tối thiểu**: 80% ở mỗi loại lỗi × cách hiện thực hóa, đo trên chạy thử 500 bộ ba trên ECG dev. Ô nào dưới mức này thì sửa trên dev trước khi mở rộng.
+
+## 14. Quyết định thiết kế do kế hoạch chưa nêu cụ thể
+
+Các quyết định này cố định cùng file quy tắc.
+
+1. **Câu phủ định mặc định**: bản ghi cấu trúc nào không có mã ST chênh lên (STE_) hay tổn thương (INJ*) được thêm phát biểu "No ST elevation", như ví dụ R trong kế hoạch. Nhờ vậy mọi ECG đều có câu để thử lỗi phủ định. Phát biểu này không thêm khi dựng dữ liệu cho E8 và E7/E9.
+2. **Struct-Rule và ECGJudge không phạt** việc bỏ mã NORM, và không phạt một câu phủ định chỉ có ở một bên (ví dụ "No ST elevation" có ở R mà không có ở ứng viên).
+3. **Số đo chỉ có ở một bên** (thiếu ở R hoặc ở ứng viên) không được so sánh. Lỗi bỏ sót số đo không thuộc taxonomy 13 loại.
+4. **Mức nghiêm trọng**: lỗi chẩn đoán lấy theo loại lỗi (mục 3); lỗi số đo lấy theo L-mức (mục 6).
+5. **Bộ trích B**:
+   - Là bộ phát hiện nhắc tới mã ở mức câu (đa nhãn, sigmoid, 71 mã), fine-tune BiomedBERT trên fold 1–8. Dữ liệu huấn luyện gồm ba nguồn, không nguồn nào lấy nhãn từ bộ A:
+     - (i) báo cáo gốc tiếng Anh;
+     - (ii) phát biểu 12SL, từng phát biểu và cả bản diễn giải của một ECG, nhãn lấy từ cầu nối SNOMED (quyết định 17); phát biểu cầu nối không gán được nhãn thì bỏ;
+     - (iii) câu template và câu ngân hàng có nhãn do bộ sinh biết sẵn.
+   - Phủ định và mức chắc chắn xác định bằng từ chỉ dấu trong cùng câu.
+   - Ngưỡng từng nhãn chọn trên 20% fold 8. Báo F1 trên fold 9 ngoài tập gốc.
+6. **F1-ECGBERT tái tạo**: một encoder với bốn nhóm nhãn (superclass, subclass, rhythm, form) huấn luyện chung. Điểm = trung bình F1 của bốn nhóm.
+7. **ECGJudge**:
+   - Agent 1 trích phát hiện từ cả hai báo cáo.
+   - Agent 2 xử lý nhịp.
+   - Agent 3: LLM chỉ chuẩn hóa đơn vị và ghép trường; so sánh số và kiểm tra vượt ngưỡng do Python làm.
+   - Agent 4 xử lý block nhánh, block AV, block phân nhánh, IVCD, WPW, PR dài (LPR).
+   - Agent 5 xử lý thiếu máu, nhồi máu và **mọi hình thái còn lại** (phì đại, ST-T…).
+   - Agent 6 kiểm tra mâu thuẫn nội tại, chỉ trên ứng viên.
+   - Lỗi trùng nhau (cùng loại, cùng mã/trường) chỉ tính một lần.
+8. **Rubric LLM không đọc được** (JSON hỏng sau 1 lần thử lại) cho điểm rỗng. Cặp đó bị loại khỏi D_p của metric ấy, và tỷ lệ hỏng được báo cáo. Riêng ECGJudge, theo kế hoạch, tính như "không phát hiện lỗi".
+9. **DeepECG-Tok tái tạo** giữ dung sai riêng của bài gốc (HR ±5 bpm, PR/QT ±20 ms), không dùng dung sai ở mục 5.
+10. **E8**:
+    - Mặc định chỉ so sánh chẩn đoán (`include_measurements: false`), vì báo cáo gốc tiếng Đức hiếm khi có số đo; nhờ vậy hai tham chiếu đúng là "cùng nội dung".
+    - R_en = template tiếng Anh từ cùng mã SCP. R_de = báo cáo gốc tiếng Đức. Ứng viên là template tiếng Anh, style B.
+    - Mỗi ECG có tối đa 3 bộ ba lỗi chẩn đoán.
+11. **E7/E9**:
+    - Tham chiếu R = template tiếng Anh từ mã SCP và số đo PTB-XL+ của chính ECG đó.
+    - Báo cáo gốc PTB-XL phần lớn là tiếng Đức, nên không dùng làm R.
+    - Template cố định "Sinus rhythm. Normal ECG." là một điều kiện đối chứng, không cần chạy mô hình.
+12. **Tập 5.000 bộ ba** (`eval5000.csv`) dùng chung cho E5 và E6. Ngưỡng δ của FAR cho các backbone E5 và cho ECGJudge tính trên 1.000 bộ ba `dev_tuning.csv` (dev ∩ loại lỗi dev, lọc lỗi significant), vì không chấm toàn bộ dev bằng các backbone đó.
+13. **Cặp phụ C⁺ = R** (Supplementary của E2): mọi metric không dùng GPU đều chấm. Metric LLM chỉ chấm nếu lịch GPU cho phép (cờ `--no-r-as-cpos`).
+14. **Bộ nhiều lỗi (E3)**: lấy 15% C⁻ dạng template, cài thêm lỗi thứ hai và thứ ba (khác loại, không chồng vị trí). Chuỗi nào không qua bộ A ở mọi bước thì bỏ.
+15. **Một loại lỗi thiếu ECG đủ điều kiện**: sinh tối đa 3 biến thể mỗi ECG (đổi mã đích, đổi cách diễn đạt) và ghi số ECG gốc thật của loại đó vào bảng T2.
+16. **Bộ đệm lần gọi LLM**: khóa gồm cả toàn bộ prompt, nên sửa prompt luôn tạo lần gọi mới. Bảng điểm chỉ đọc một cấu hình (mã băm cấu hình mới nhất), nên điểm của prompt cũ không bao giờ trộn với prompt đã đóng băng.
+17. **Cầu nối SNOMED 12SL → SCP** (kế hoạch dòng 172; code `src/ecgmeta/data/snomed_bridge.py`, tham số `configs/ptbxl_plus_columns.yaml` mục `snomed_bridge`):
+    - Ánh xạ của PTB-XL+ thô, nên không ghép theo id đầu tiên mà dùng hai mức (ứng viên và nhãn, bên dưới):
+      - nhiều mã SCP có cùng khái niệm SNOMED (IMI/IPMI/IPLMI; ISCIN/ISCIL);
+      - vài dòng SCP đặt khái niệm chung lên đầu (IVCD và 2AVB cùng mở đầu bằng "EKG: heart block").
+    - **Ứng viên (lỏng)**: mã SCP c là ứng viên của mã 12SL a nếu SNOMED id của c trùng với một id của a hoặc tổ tiên của chúng (`labels/snomed_description.csv`). Chỉ dùng để **lọc** ngân hàng câu.
+    - **Nhãn (chặt)**, dùng cho nguồn (ii) của bộ B, theo bốn bước:
+      1. Giữ ứng viên cụ thể nhất: bao đóng tổ tiên của phần khớp không bị ứng viên khác chứa thực sự.
+      2. Ưu tiên mã có ít id nhất mà phát biểu không giải thích được.
+      3. Phải còn đúng một mã. Hòa thì coi là chưa biết.
+      4. Mã đó phải đi cùng phát biểu ở ≥ 5% ECG fold 1–8 (nhãn bác sĩ). Không đạt thì coi là ánh xạ sai, ví dụ ACCEL "Accelerated" → PAC.
+    - Tỷ lệ đồng xuất hiện chỉ dùng để **loại**, không dùng để phân xử hòa, vì phân xử sẽ kéo nhãn theo thói quen mã hóa của bác sĩ (vd "consider anterolateral ischemia" → ISCAS).
+    - Mã 12SL không có SNOMED id được chia ba loại:
+      - từ nối hoặc mức chắc chắn (`modifiers`): bỏ qua;
+      - có nội dung nhưng không có mã SCP tương ứng (`no_scp_code`: trục, nhịp không xác định): nhãn rỗng;
+      - còn lại: chưa biết, nên phát biểu chứa chúng bị bỏ.
+    - Bảng kiểm từng mã nằm ở `outputs/tables/check_snomed_bridge.csv`, sinh bằng `scripts/02_data_checks.py --only bridge`. Bảng có cột `checker_a` để đối chiếu, nhưng nhãn không lấy từ cột này.
+
+## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
+
+Sinh bằng `python scripts/02_data_checks.py` ngày 04/12. Bảng gốc nằm ở `outputs/tables/check*.csv`.
+
+**Kiểm tra 1: PTB-XL+ có đủ số đo không** (fold 9–10, n = 4.381 ECG, 12SL vs Uni-G, dung sai mục 5):
+
+| Trường | % có giá trị 12SL | % có giá trị Uni-G | % khớp trong dung sai (trên tất cả / trên ECG có cả hai) | Chênh lệch trung vị | Quyết định |
+|---|---|---|---|---|---|
+| HR | 100 | 100 | 99,0 / 99,0 | 0 bpm | giữ |
+| PR | 90,9 | 99,9 | 72,6 / 79,8 | 4 ms | giữ |
+| QRS | 100 | 99,9 | 92,7 / 92,8 | 4 ms | giữ |
+| QT | 100 | 100 | 94,2 / 94,2 | 6 ms | giữ |
+| QTc | 100 | 100 | 92,3 / 92,3 | 6 ms | giữ |
+| Trục | 99,5 | 100 | 97,7 / 98,2 | 1° | giữ |
+
+Quy tắc: trường nào có < 70% ECG khớp thì bỏ khỏi E4, hoặc chỉ dùng một thuật toán và nêu trong phần hạn chế. Cả 6 trường đều đạt. PR thấp nhất (72,6%) vì 12SL thiếu PR ở 398 ECG (9,1%). Trong số đó 72,9% là AFIB/AFLT, tức không có sóng P, và 10,6% là ECG tạo nhịp.
+
+**MIMIC-IV-ECG** (800.035 bản ghi): % tính được HR 99,8, PR 84,3, QRS 99,8, QT 99,8, QTc 99,8, trục 99,4. Báo cáo máy không rỗng ở 100% bản ghi. Mọi trường đều tính được, nên làm E4-MIMIC cho cả 5 trường.
+
+**Kiểm tra 2: ngôn ngữ của cột `report`** (langdetect, seed 0):
+
+| Tập | n | % tiếng Đức | % tiếng Anh | % khác |
+|---|---|---|---|---|
+| Toàn PTB-XL | 21.799 | 41,7 | 37,2 | 21,1 |
+| Fold 9–10 | 4.381 | 30,7 | 40,0 | 29,3 |
+
+- Số thật khác với con số ~71% Đức / 28% Anh của đề cương.
+- Nhóm "khác" gồm hai phần, nên tỷ lệ tiếng Đức thật cao hơn 41,7%:
+  - báo cáo tiếng Thụy Điển thật, ví dụ "sinusrytm vänster el-axel inget säkert patologiskt"; langdetect gán chúng là sv hoặc no;
+  - báo cáo tiếng Đức ngắn bị đoán nhầm, ví dụ "sinusrhythmus normales ekg" thành et.
+- Ngân hàng câu và nguồn (i) của bộ B chỉ lấy báo cáo có `lang = en` với xác suất ≥ 0,9, nên sai số của langdetect chỉ làm mất câu, không làm lọt câu tiếng Đức.
+
+**Cầu nối SNOMED 12SL → SCP** (fold 1–8; mục 14, quyết định 17; bảng `outputs/tables/check_snomed_bridge.csv`):
+
+| Loại mã 12SL | Số mã | % lần xuất hiện |
+|---|---|---|
+| Có nhãn SCP | 55 | 49,4 |
+| Không có mã SCP tương ứng (vd "Abnormal ECG", "Left axis deviation") | 36 | 19,3 |
+| Từ nối / mức chắc chắn | 10 | 9,5 |
+| Chưa biết (hòa, ánh xạ sai, không SNOMED id) | 61 | 21,8 |
+
+Kết quả cho nguồn (ii) của bộ B: 990 mẫu (text, nhãn) khác nhau trên fold 1–8. 42.368 phát biểu gán được nhãn, 14.426 phát biểu bị bỏ. Trong 55 mã có nhãn, 76,4% khớp đúng một mã với bộ kiểm tra A; phép so này chỉ để kiểm tra, nhãn không lấy từ A. Trước khi bổ sung từ điển ngày 04/12 (xem `LOG.md`), con số này là 72,7%.
+
+**Kiểm tra 3: fold 10 có sạch với ba mô hình sinh báo cáo không:**
+
+| Mô hình | Fold PTB-XL dùng để huấn luyện (trích dẫn) | Trang / mục | Đã thấy fold 10? | Định dạng đầu vào | Script vẽ ảnh |
+|---|---|---|---|---|---|
+| PULSE-7B | | | | | |
+| GEM | | | | | |
+| ECG-R1-8B | | | | | |
+
+## 16. Sai lệch so với kế hoạch
+
+Mọi thay đổi sau tag `rules-frozen` được ghi ở đây. Mỗi dòng ghi ngày, nội dung thay đổi, lý do, và ảnh hưởng tới kết quả nào. Ghi cả số đo tốc độ của mốc kiểm soát 08/12 và quyết định xếp lại hàng đợi GPU.
+
+| Ngày | Thay đổi | Lý do | Ảnh hưởng |
+|---|---|---|---|
+| | | | |
