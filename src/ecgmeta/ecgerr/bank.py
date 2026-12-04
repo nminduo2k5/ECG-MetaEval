@@ -7,8 +7,10 @@ Sources
     is dropped.
   * 12SL statements from PTB-XL+ of the same ECGs. The file holds only acronyms; the text of a statement is
     the FullText of its acronyms (data/snomed_bridge.py, render_group).
-A sentence is kept only if checker A finds exactly one SCP code and no measurement in it. A 12SL sentence
-must also pass the SNOMED bridge: that code must be a candidate of the statement (data/snomed_bridge.py).
+A sentence is kept only if checker A finds exactly one SCP code and no measurement in it, and every word outside
+that finding and its certainty / negation cues is neutral (residual_ok), with no rate-implying phrase such as
+"Normal sinus rhythm" (lexicon render_exclude). A 12SL sentence must also pass the
+SNOMED bridge: that code must be a candidate of the statement (data/snomed_bridge.py).
 Manual review: annotations/bank_review.csv (column keep = 1/0) filters the bank if present.
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import pandas as pd
 
 from ..config import PATHS, experiments, ptbxl_plus_columns
 from . import checker_a
+from .lexicon import get_lexicon
 
 _SPLIT = re.compile(r"(?<=[.;!?])\s+|\n+|\s*;\s*")
 
@@ -49,12 +52,34 @@ def candidate_sentences(text: str) -> list[str]:
     return [clean_sentence(x) for x in _SPLIT.split(text or "") if clean_sentence(x)]
 
 
+@lru_cache(maxsize=1)
+def _neutral() -> tuple[frozenset[str], re.Pattern | None]:
+    cfg = experiments()["ecgerr"].get("bank_residual") or {}
+    words = frozenset(w.lower() for w in cfg.get("neutral_words", []))
+    phrases: list[str] = sorted((str(x).lower() for x in cfg.get("neutral_phrases", [])), key=len, reverse=True)
+    body = "|".join(r"\s+".join(re.escape(w) for w in ph.split()) for ph in phrases)
+    pat = re.compile(rf"(?<![a-z0-9])(?:{body})(?![a-z0-9])") if phrases else None
+    return words, pat
+
+
+def residual_ok(sent: str, p: checker_a.Parse) -> bool:
+    """Everything checker A does not read (outside the one finding and its certainty / negation cues) must be
+    neutral: function words from `ecgerr.bank_residual` or a phrase saying the age of an infarct is unknown.
+    Anything else may be a finding checker A cannot see (lead lists, 'old' / 'acute', 'as before', a typo,
+    German, 'patient at risk of ...'), so the sentence is not used (RULES.md, decision 19)."""
+    words, pat = _neutral()
+    rest = " ".join(checker_a.uncovered_tokens(sent, p))
+    if pat is not None:
+        rest = pat.sub(" ", rest)
+    return all(w in words for w in rest.split())
+
+
 def sentence_entry(sent: str) -> dict | None:
     p = checker_a.parse(sent)
     if len(p.codes) != 1 or p.meas or not p.clean:
         return None
     code, (cert, neg) = next(iter(p.codes.items()))
-    if len(p.findings) != 1:
+    if len(p.findings) != 1 or not residual_ok(sent, p) or not get_lexicon().renderable(sent):
         return None
     return {"sentence": sent, "code": code, "certainty": cert, "negated": bool(neg)}
 
@@ -163,9 +188,9 @@ def apply_review(bank: pd.DataFrame) -> pd.DataFrame:
 
 
 def save_bank(bank: pd.DataFrame) -> None:
-    path = PATHS.ecgerr_dir / "bank.parquet"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    bank.to_parquet(path, index=False)
+    from .outputs import save      # an earlier bank goes to ecgerr/archive/<run stamp>/
+
+    save(bank, "bank.parquet")
 
 
 @lru_cache(maxsize=1)

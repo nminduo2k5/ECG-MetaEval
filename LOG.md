@@ -36,7 +36,36 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
     - E7 1.000 ECG, E9 100 ECG, cặp ghép bệnh nhân khác 1.000, MIMIC 500/500, E8 429 ECG (470 trước khi bỏ báo cáo bị cắt cụt, quyết định 18);
     - tập gốc ít hơn ~2.000 vì fold 9–10 chỉ có 252 ECG mang siêu lớp chính HYP (quy tắc `min(400, số có sẵn)`);
     - splits phải được commit cùng tag `rules-frozen`, và sau tag không chạy lại.
+- **Chạy thử 500 bộ ba (mục 5.7, chỉ ECG dev)**: `python scripts/07_ecgerr.py pilot`
+  - Đầu vào: 913 ECG dev, 13 cặp cấu trúc mỗi loại lỗi, đủ 13 loại.
+  - Đầu ra: 495 bộ ba, gồm 165 template, 165 ngân hàng câu và 165 LLM chờ viết lại trên máy GPU (143 vai `main`, 22 vai `third_family`). Thêm 3.000 cặp L0 (5 trường × 300 × 2 cách hiện thực hóa).
+  - Cột `error_split` còn là xếp tạm: chỉ omission, certainty, hr đã được đề cương xếp. Mọi chỉnh sửa dưới đây đều không phụ thuộc loại lỗi.
+  - Chạy 3 lần. Cùng 165 cặp cấu trúc mỗi lần, chỉ đổi cách hiện thực hóa:
+
+    | Lần | Thay đổi | Ngân hàng | Tỷ lệ giữ lại template / bank | Câu bank dùng / về template | Đầu ra |
+    |---|---|---|---|---|---|
+    | v0 | (ban đầu) | 618 câu / 58 mã | 100% cả 26 ô | 413 / 612 | `ecgerr/archive/pilot_v0_unfiltered_bank/` |
+    | v1 | quyết định 19 (phần dư) | 71 câu / 35 mã | 100% cả 26 ô | 368 / 702 | bị ghi đè khi chạy v2 (trước khi có lưu bản cũ tự động). Tất định nên tái tạo được từ commit này với `render_exclude` bỏ trống |
+    | v2 | quyết định 20 (NSR) | 70 câu / 35 mã | 100% cả 26 ô | 368 / 702 | `ecgerr/*_pilot.parquet`, bảng `outputs/tables/E1_retention_pilot_partial.csv` |
+
+  - Template của v0 và v1 giống hệt nhau. v2 đổi cách chọn cụm của SR (quyết định 20): giữ lại 100% trước và sau khi sửa.
+  - L0 giữ 100% ở cả 10 ô.
+  - Chạy v2 thêm một lần nữa: 4 tệp đầu ra giống hệt (tất định), bản trước được lưu tự động ở `ecgerr/archive/20261204-122224/`.
+  - Không có bộ ba nào suy biến (R = C⁺ hay C⁺ = C⁻). 164/165 bộ ba bank có ít nhất một câu thật trong C⁺.
+- **Gặp (chạy thử)**:
+  - Tỷ lệ 100% không chứng minh nhãn đúng: câu template và câu ngân hàng được dựng để bộ A đọc được. Đọc mẫu v0 thấy nhiều câu ngân hàng mang nội dung bộ A không thấy, làm sai nhãn bộ ba (vd "Patient may be at increased risk of developing complete heart block" làm 3AVB). Đã sửa bằng quyết định 19.
+  - Template viết "NSR, heart rate 50 bpm" / "NSR, heart rate 116 bpm": 8/165 bộ ba template ở v0, trong đó 2 ở loại lỗi dev (interval, omission). Đã sửa bằng quyết định 20.
+  - Ổ H: bị ngắt giữa lúc dựng lại ngân hàng câu. Bước đó hỏng ngay ở lần ghi đầu, nên không có tệp ghi dở. Sau khi cắm lại, `git fsck` sạch và mọi tệp trong `ecgerr/` đọc được.
+- **Quyết định (chạy thử)**:
+  - Quyết định 19 và 20 ở `RULES.md` mục 14.
+  - Mọi tệp trong `ecgerr/` ghi qua `src/ecgmeta/ecgerr/outputs.py`, tự lưu bản cũ vào `ecgerr/archive/<thời điểm>/` (luật vàng 3).
+  - `07_ecgerr.py pilot` / `report` in bảng tỷ lệ giữ lại tạm khi phần LLM chưa xong. Ô LLM ghi là "chờ GPU".
+  - Chưa chạy `finalize` cho chạy thử, vì cần phần LLM từ máy GPU.
 - **Còn phải làm trước khi gắn tag `rules-frozen`**:
+  - Lọc tay 70 câu của `annotations/bank_review.csv` (cột `keep` = 1/0).
+  - 🖥️ Phần LLM của chạy thử: `07b_rewrite.py --tag _pilot --role main` và `--role third_family`, rồi `07_ecgerr.py finalize --tag _pilot`.
+    - Nếu ô LLM nào dưới 80%, sửa prompt trên dev và ghi trước / sau vào đây.
+    - Để ý lý do loại `render_exclude`: LLM tự thêm "normal" vào "sinus rhythm".
   - Chép bảng 6.1 của đề cương vào `configs/taxonomy.yaml`.
   - Kiểm tra 3: điền bảng PULSE / GEM / ECG-R1 (đọc tài liệu).
   - Điền số trang AHA/ACCF/HRS 2009.

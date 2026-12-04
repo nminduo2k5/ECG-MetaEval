@@ -45,6 +45,10 @@ ecgerr:
   multi_error_fraction: 0.15          # tỷ lệ C- dùng để sinh bộ 2-3 lỗi (E3)
   render_qt: false                    # chỉ render QTc, không render QT
   l0_pairs_per_field: 300
+  bank_residual:                      # RULES.md mục 14, quyết định 19: câu ngân hàng ngoài phát hiện duy nhất chỉ còn chữ trung tính
+    neutral_words: [a, an, the, is, are, there, present, noted, seen, evident]
+    neutral_phrases: [age undetermined, of undetermined age, undetermined age, age indeterminate,
+                      of indeterminate age, indeterminate age, age unknown, of unknown age, unknown age]
 
 eval_set:                    # 5.000 bộ ba held-out cho E5 và E6 (cùng danh sách)
   n: 5000

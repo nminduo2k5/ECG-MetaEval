@@ -81,3 +81,30 @@ def test_check_triple_keep_rules(records):
     assert not bad.kept
     # C- identical to C+ (no error) must be rejected
     assert not checker_a.check_triple(R, cpos, cpos, s, sn).kept
+
+
+def test_rate_implying_phrase_is_read_but_never_written():
+    """'Normal sinus rhythm' / 'NSR' imply 60-100 bpm; PTB-XL SR records go below 60 and above 100.
+    Checker A reads them, but templates and controls never write them, and a candidate may not add them."""
+    lex = get_lexicon()
+    assert checker_a.parse("Normal sinus rhythm. NSR.").codes == {"SR": ("definite", False)}
+    assert "normal sinus rhythm" not in lex.full_phrases("SR") and "NSR" not in lex.abbrevs("SR")
+    assert "sinus rhythm" in lex.full_phrases("SR") and not lex.renderable("Normal sinus rhythm")
+    s = {"findings": [{"code": "SR", "certainty": "definite", "negated": False}], "meas": {"HR": 54}}
+    for seed in range(300):
+        txt = render.render(s, seed).lower()
+        assert "normal sinus" not in txt and "nsr" not in txt.replace(".", " ").split(), txt
+    R, cpos = "Sinus rhythm. Rate 54/min.", "Normal sinus rhythm. HR 54 bpm."     # an LLM adding "normal"
+    res = checker_a.check_triple(R, cpos, None, s, None)
+    assert not res.pos_kept and "render_exclude" in res.reason
+    # MIMIC-style: R itself (real machine text) has the phrase -> candidates may keep it
+    assert checker_a.check_triple(cpos, "Normal sinus rhythm. Rate 54/min.", None, s, None).pos_kept
+
+
+def test_render_exclude_must_name_an_existing_phrase():
+    from ecgmeta.ecgerr.lexicon import Lexicon
+
+    with pytest.raises(ValueError):
+        Lexicon({"SR": {"phrases": ["sinus rhythm"], "abbrev": ["SR"], "render_exclude": ["normal sinus rythm"]}})
+    with pytest.raises(ValueError):
+        Lexicon({"SR": {"phrases": ["sinus rhythm"], "render_exclude": ["sinus rhythm"]}})

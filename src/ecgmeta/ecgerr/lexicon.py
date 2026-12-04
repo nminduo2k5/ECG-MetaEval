@@ -28,6 +28,11 @@ def phrase_to_regex(phrase: str) -> str:
     return rf"(?<![A-Za-z0-9]){_phrase_body(phrase)}"
 
 
+def phrase_key(phrase: str) -> str:
+    """Case / hyphen / spacing-insensitive key of a lexicon phrase."""
+    return " ".join(_WORD_SPLIT.split(phrase.lower().strip()))
+
+
 @dataclass(frozen=True)
 class PhraseMatch:
     code: str
@@ -35,6 +40,7 @@ class PhraseMatch:
     end: int
     form: str        # "phrase" | "abbrev" | "neg"
     surface: str
+    phrase: str = ""  # the lexicon entry that matched
 
 
 class Lexicon:
@@ -48,9 +54,20 @@ class Lexicon:
                 entries.append((str(p), code, "abbrev"))
             for p in e.get("neg_phrases", []) or []:
                 entries.append((str(p), code, "neg"))
+        # recognised by checker A, never written by templates / bank / controls (e.g. "normal sinus rhythm"
+        # implies a rate of 60-100 that the record may not have)
+        self.no_render: frozenset[str] = frozenset(
+            phrase_key(str(p)) for e in self.codes.values() for p in (e.get("render_exclude") or []))
+        for code, e in self.codes.items():
+            own = {phrase_key(str(p)) for p in list(e.get("phrases", [])) + list(e.get("abbrev", []) or [])}
+            bad = [p for p in (e.get("render_exclude") or []) if phrase_key(str(p)) not in own]
+            if bad:
+                raise ValueError(f"{code}: render_exclude {bad} is not one of its phrases / abbrev")
+            if e.get("phrases") and not any(phrase_key(str(p)) not in self.no_render for p in e["phrases"]):
+                raise ValueError(f"{code}: render_exclude leaves no phrase to write")
         seen: dict[str, tuple[str, str]] = {}
         for p, c, f in entries:
-            key = " ".join(_WORD_SPLIT.split(p.lower().strip()))
+            key = phrase_key(p)
             if key in seen and seen[key][0] != c:
                 raise ValueError(f"Phrase '{p}' maps to both {seen[key][0]} and {c}")
             seen[key] = (c, f)
@@ -79,8 +96,8 @@ class Lexicon:
             gname = m.lastgroup
             assert gname is not None   # every alternative is a named group
             i = int(gname[1:])
-            _, code, form = self._entries[i]
-            out.append(PhraseMatch(code, m.start(), m.end(), form, m.group(0)))
+            phrase, code, form = self._entries[i]
+            out.append(PhraseMatch(code, m.start(), m.end(), form, m.group(0), phrase))
         return out
 
     def variants(self, code: str) -> list[str]:
@@ -88,10 +105,16 @@ class Lexicon:
         return list(e.get("phrases", [])) + list(e.get("abbrev", []) or [])
 
     def full_phrases(self, code: str) -> list[str]:
-        return list(self.codes[code].get("phrases", []))
+        """Phrases text may be WRITTEN with (templates, controls): render_exclude removed."""
+        return [p for p in self.codes[code].get("phrases", []) if phrase_key(str(p)) not in self.no_render]
 
     def abbrevs(self, code: str) -> list[str]:
-        return list(self.codes[code].get("abbrev", []) or [])
+        """Abbreviations text may be WRITTEN with: render_exclude removed."""
+        return [p for p in self.codes[code].get("abbrev", []) or [] if phrase_key(str(p)) not in self.no_render]
+
+    def renderable(self, surface: str) -> bool:
+        """False if `surface` is matched by a render_exclude entry (text we never write ourselves)."""
+        return all(phrase_key(m.phrase) not in self.no_render for m in self.find(surface))
 
     def neg_phrases(self, code: str) -> list[str]:
         return list(self.codes[code].get("neg_phrases", []) or [])

@@ -30,6 +30,7 @@ from .controls import make_controls
 from .errors import DIAGNOSTIC_FUNCS
 from .levels import eligible, generate_field
 from .multi_error import build_chain
+from .outputs import out_path, save
 
 MEAS_FIELDS_FOR_ERRORS = ["PR", "QRS", "QTc", "AXIS", "HR"]
 
@@ -256,26 +257,29 @@ TRIPLE_COLUMNS = ["triple_id", "ecg_id", "patient_id", "split", "superclass", "s
 
 
 def _out(name: str) -> Path:
-    PATHS.ecgerr_dir.mkdir(parents=True, exist_ok=True)
-    return PATHS.ecgerr_dir / name
+    return out_path(name)
+
+
+def _save(df: pd.DataFrame, name: str) -> None:
+    save(df, name)      # archives an existing file first (outputs.py)
 
 
 def run_generation(records: dict[int, dict], per_type: int, realizations: list[str], tag: str = "") -> dict[str, pd.DataFrame]:
     seeds = experiments()["seeds"]
     pairs = generate_structured_pairs(records)
-    pairs.to_parquet(_out(f"structured_pairs{tag}.parquet"), index=False)
+    _save(pairs, f"structured_pairs{tag}.parquet")
     l0 = pairs[pairs["level"].eq("L0")]
     chosen = sample_pairs(pairs, per_type, seeds["ecgerr"])
     real = realize(chosen, realizations)
     nonllm = validate(real[real["realization"] != "llm"])
     pending = real[real["realization"] == "llm"]
     if len(pending):
-        pending.to_parquet(_out(f"llm_pending{tag}.parquet"), index=False)
+        _save(pending, f"llm_pending{tag}.parquet")
     all_gen = pd.concat([nonllm, pending], ignore_index=True)
-    all_gen.to_parquet(_out(f"all_generated{tag}.parquet"), index=False)
+    _save(all_gen, f"all_generated{tag}.parquet")
     l0_real = validate(realize(l0, ["template", "bank"])) if len(l0) else l0
     if len(l0_real):
-        l0_real.to_parquet(_out(f"l0_pairs{tag}.parquet"), index=False)
+        _save(l0_real, f"l0_pairs{tag}.parquet")
     return {"pairs": pairs, "all": all_gen, "l0": l0_real, "pending": pending}
 
 
@@ -291,16 +295,16 @@ def finalize(tag: str = "", rewrite_dir: Path | None = None) -> dict[str, pd.Dat
         merged = merge_rewrites(pd.read_parquet(pend_path), rewrite_dir)
         parts.append(validate(merged))
     full = pd.concat(parts, ignore_index=True)
-    full.to_parquet(_out(f"all_generated{tag}.parquet"), index=False)
+    _save(full, f"all_generated{tag}.parquet")
     kept = full[full["kept"].eq(True)].copy()
     for c in TRIPLE_COLUMNS:
         if c not in kept.columns:
             kept[c] = None
-    kept[TRIPLE_COLUMNS].to_parquet(_out(f"triples{tag}.parquet"), index=False)
+    _save(kept[TRIPLE_COLUMNS], f"triples{tag}.parquet")
     controls = build_controls(kept)
-    controls.to_parquet(_out(f"controls{tag}.parquet"), index=False)
+    _save(controls, f"controls{tag}.parquet")
     multi = build_multi(kept, cfg["multi_error_fraction"], seeds["ecgerr"])
-    multi.to_parquet(_out(f"multi{tag}.parquet"), index=False)
+    _save(multi, f"multi{tag}.parquet")
     ret = retention_table(full)
     PATHS.tables_dir.mkdir(parents=True, exist_ok=True)
     ret.to_csv(PATHS.tables_dir / f"E1_retention{tag}.csv", index=False)

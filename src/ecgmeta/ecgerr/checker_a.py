@@ -17,7 +17,7 @@ from typing import Any
 
 from ..config import certainty_cfg
 from . import measure_regex
-from .lexicon import Lexicon, PhraseMatch, get_lexicon
+from .lexicon import Lexicon, PhraseMatch, get_lexicon, phrase_key
 
 NEG_PRE = ["no evidence of", "no signs of", "no sign of", "there is no", "there are no", "absence of",
            "negative for", "free of", "without", "not", "no"]
@@ -64,6 +64,7 @@ class Finding:
     end: int
     form: str
     surface: str
+    phrase: str = ""      # lexicon entry that matched
 
 
 @dataclass
@@ -81,6 +82,11 @@ class Parse:
     @property
     def clean(self) -> bool:
         return not self.code_conflicts and not self.meas_conflicts
+
+    def unrenderable(self, lex: Lexicon | None = None) -> set[str]:
+        """render_exclude phrases used in the text (e.g. 'normal sinus rhythm': implies a rate of 60-100)."""
+        lex = lex or get_lexicon()
+        return {k for k in (phrase_key(f.phrase) for f in self.findings) if k in lex.no_render}
 
 
 def _sentence_spans(text: str) -> list[tuple[int, int]]:
@@ -167,7 +173,7 @@ def parse(text: str, lex: Lexicon | None = None) -> Parse:
                 if m.end <= a and b <= s1 and a < next_start and _ntokens(t[m.end:a]) <= 3:
                     certainty = level
                     break
-        findings.append(Finding(m.code, certainty, negated, m.start, m.end, m.form, m.surface))
+        findings.append(Finding(m.code, certainty, negated, m.start, m.end, m.form, m.surface, m.phrase))
 
     codes: dict[str, tuple[str, bool]] = {}
     conflicts: list[str] = []
@@ -178,6 +184,21 @@ def parse(text: str, lex: Lexicon | None = None) -> Parse:
         codes.setdefault(f.code, val)
     meas, meas_conflicts = measure_regex.extract_dict(t)
     return Parse(codes, meas, findings, sorted(set(conflicts)), meas_conflicts)
+
+
+def uncovered_tokens(text: str, p: Parse | None = None) -> list[str]:
+    """Lower-case tokens of `text` that checker A does not account for: everything outside the finding spans
+    and the certainty / negation cue spans. Measurement values are not removed (call it on text without
+    measurements). Used by the sentence bank: a token checker A cannot read may carry a finding it cannot see."""
+    t = measure_regex.normalize(text or "")
+    p = p or parse(text)
+    chars = list(t)
+    for f in p.findings:
+        chars[f.start:f.end] = " " * (f.end - f.start)
+    rest = "".join(chars)
+    for pat in _cue_patterns().values():
+        rest = pat.sub(" ", rest)
+    return [w.lower() for w in TOKEN.findall(rest)]
 
 
 # ---------------------------------------------------------------------- canonical form + diff
@@ -244,6 +265,13 @@ def check_triple(R: str, Cpos: str, Cneg: str | None, s_pos: dict, s_neg: dict |
         reasons.append(f"R_mismatch:{diff(expected_pos, cr)}")
     if not pos_kept:
         reasons.append(f"Cpos_vs_R:{diff(cr, cp)}")
+    # a candidate may not bring in a render_exclude phrase R does not have (an LLM adding "normal" to
+    # "sinus rhythm" at 54 bpm makes C+ contradict itself; templates / bank never write these phrases)
+    in_r = pr.unrenderable()
+    extra = pp.unrenderable() - in_r
+    if extra:
+        pos_kept = False
+        reasons.append(f"Cpos_render_exclude:{sorted(extra)}")
     neg_kept, cn = True, None
     if Cneg is not None and s_neg is not None:
         pn = parse(Cneg)
@@ -253,6 +281,10 @@ def check_triple(R: str, Cpos: str, Cneg: str | None, s_pos: dict, s_neg: dict |
         neg_kept = got == want and len(want) > 0 and pn.clean
         if not neg_kept:
             reasons.append(f"Cneg_diff:got={got} want={want}")
+        extra = pn.unrenderable() - in_r
+        if extra:
+            neg_kept = False
+            reasons.append(f"Cneg_render_exclude:{sorted(extra)}")
     return CheckResult(r_valid, pos_kept, neg_kept, " | ".join(reasons), cr, cp, cn)
 
 

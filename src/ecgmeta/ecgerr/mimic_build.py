@@ -15,6 +15,7 @@ from ..config import PATHS, error_split, experiments
 from . import checker_a, render
 from .consistency import mimic_measurement_excluded
 from .levels import generate_field
+from .outputs import save
 
 FIELDS = ["PR", "QRS", "QTc", "AXIS", "HR"]
 
@@ -59,7 +60,7 @@ def build(mm: pd.DataFrame, dev_ids: set[int], ho_ids: set[int]) -> tuple[pd.Dat
     triples = df[df["kept"] & df["level"].ne("L0")]
     l0 = df[df["kept"] & df["level"].eq("L0")]
     PATHS.ecgerr_dir.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(PATHS.ecgerr_dir / "mimic_all_generated.parquet", index=False)
-    triples.to_parquet(PATHS.ecgerr_dir / "mimic_triples.parquet", index=False)
-    l0.to_parquet(PATHS.ecgerr_dir / "mimic_l0_pairs.parquet", index=False)
+    save(df, "mimic_all_generated.parquet")
+    save(triples, "mimic_triples.parquet")
+    save(l0, "mimic_l0_pairs.parquet")
     return triples, l0

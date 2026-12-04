@@ -19,6 +19,7 @@ from ..config import PATHS, error_split, experiments
 from . import checker_a, render
 from . import struct as S
 from .errors import DIAGNOSTIC_FUNCS
+from .outputs import save
 
 E8_TYPES = ["rhythm_sub", "bbb_swap", "avb_grade", "mi_location", "omission", "fabrication", "negation", "certainty"]
 
@@ -54,7 +55,7 @@ def build(records: dict[int, dict], e8: pd.DataFrame, db: pd.DataFrame, per_ecg:
                          "severity": det["severity"], "R_en": R_en, "R_de": R_de, "Cpos": cpos, "Cneg": cneg,
                          "kept": cr.kept, "reject_reason": cr.reason, "error_detail": json.dumps(det)})
     df = pd.DataFrame(rows)
-    df.to_parquet(PATHS.ecgerr_dir / "e8_pairs.parquet", index=False)
+    save(df, "e8_pairs.parquet")
     # German-side manual check sheet (one row per ECG, 30 ECGs)
     sample = df.drop_duplicates("ecg_id").sample(n=min(30, df["ecg_id"].nunique()), random_state=1)
     sheet = sample[["ecg_id", "R_de", "R_en"]].copy()

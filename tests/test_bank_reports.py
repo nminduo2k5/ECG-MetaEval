@@ -25,6 +25,35 @@ def test_truncated_report_is_the_255_character_cut():
     assert report_truncated(cut + " Edit: NORM 100")         # the note is removed before the check
 
 
+def test_bank_sentence_has_nothing_checker_a_cannot_read():
+    """Sentences found in the unfiltered pilot bank: checker A saw exactly one code, but the rest of the sentence
+    carried content it cannot see. Each would have mislabelled a triple."""
+    rejected = [
+        "Patient may be at increased risk of developing complete heart block",   # was used as definite 3AVB
+        "Sinus rhythm left venricular hypertrophy",                              # typo hides LVH -> 'SR'
+        "Sinus rhythm pr interval slightly prolonged",                           # second finding
+        "Sinusrhythmus lagetyp normal kammerhypertrophie lvh,moeglich path",     # German
+        "These may reflect lvh but cant exclude old infarction",
+        "Old inferior myocardial infarction, as before",                         # age + comparison
+        "Anterolateral infarct, possibly acute",                                 # age changes meaning
+        "Non-specific t wave changes in i, avl",                                 # lead list
+        "Posssible left atrial enlargement",                                     # typo in the certainty cue
+        "Anterior myocardial infarction of",                                     # broken split
+        "Normal sinus rhythm",                    # implies 60-100 bpm (render_exclude); 'Sinus rhythm' is kept
+    ]
+    for s in rejected:
+        assert B.sentence_entry(s) is None, s
+    kept = {"Inferior infarct, age undetermined": ("IMI", "definite", False),       # 'age unknown' adds nothing
+            "Inferior infarct of indeterminate age": ("IMI", "definite", False),
+            "Possible left atrial enlargement": ("LAO/LAE", "possible", False),
+            "Left bundle branch block": ("CLBBB", "definite", False),
+            "Atrial premature beats": ("PAC", "definite", False),
+            "Sinus rhythm": ("SR", "definite", False)}
+    for s, (code, cert, neg) in kept.items():
+        e = B.sentence_entry(s)
+        assert e is not None and (e["code"], e["certainty"], e["negated"]) == (code, cert, neg), s
+
+
 def _bridge() -> sb.Bridge:
     return sb.Bridge(
         text={"SBRAD": "Sinus bradycardia", "PSVC": "premature supraventricular complexes", "$SWITH": "with",
@@ -38,8 +67,9 @@ def test_12sl_statement_needs_exactly_one_finding():
     br = _bridge()
     assert B._entry_12sl("SBRAD;$SWITH;PSVC", br) is None          # second finding checker A cannot see
     e = B._entry_12sl("PO;LAE", br)
-    assert e["code"] == "LAO/LAE" and e["certainty"] == "possible" and not e["negated"]
-    assert B._entry_12sl("SBRAD", br)["code"] == "SBRAD"
+    assert e is not None and e["code"] == "LAO/LAE" and e["certainty"] == "possible" and not e["negated"]
+    e = B._entry_12sl("SBRAD", br)
+    assert e is not None and e["code"] == "SBRAD"
     br.loose["LAE"] = {"RAO/RAE"}                                      # SNOMED disagrees with checker A
     assert B._entry_12sl("LAE", br) is None
 
@@ -59,3 +89,14 @@ def test_manual_review_is_strict_and_survives_a_rebuild(sandbox):
     assert dict(zip(again["sentence"], again["keep"]))["Normal ecg"] == "1"
     assert dict(zip(again["sentence"], again["keep"]))["Sinus rhythm present"] == "0"
     assert list((sandbox / "annotations").glob("bank_review.*.bak.csv"))
+
+
+def test_rerun_never_overwrites_an_output(sandbox):
+    from ecgmeta.config import PATHS
+    from ecgmeta.ecgerr import outputs
+
+    outputs.save(pd.DataFrame({"x": [1]}), "all_generated_pilot.parquet")
+    outputs.save(pd.DataFrame({"x": [2]}), "all_generated_pilot.parquet")      # e.g. pilot rerun after a fix
+    assert pd.read_parquet(PATHS.ecgerr_dir / "all_generated_pilot.parquet")["x"].tolist() == [2]
+    (old,) = (PATHS.ecgerr_dir / "archive").glob("*/all_generated_pilot.parquet")
+    assert pd.read_parquet(old)["x"].tolist() == [1]

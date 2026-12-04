@@ -1,7 +1,8 @@
 """Mục 5.3(b): ngân hàng câu thật cho từng mã SCP.
 
 Nguồn: cột `report` PTB-XL (chỉ tiếng Anh, chỉ ECG fold 1-8 ngoài tập gốc) + phát biểu 12SL (nếu tệp có câu chữ).
-Chỉ giữ câu mà bộ kiểm tra A tìm ra đúng một mã và không có số đo. Lọc tay 5-10 câu mỗi mã:
+Chỉ giữ câu mà bộ kiểm tra A tìm ra đúng một mã, không có số đo, phần còn lại chỉ gồm từ trung tính và không có
+cụm hàm ý tần số (RULES.md mục 14, quyết định 19, 20). Lọc tay 5-10 câu mỗi mã:
 
     python scripts/06_build_bank.py                 # dựng ecgerr/bank.parquet + annotations/bank_review.csv
     # mở annotations/bank_review.csv, điền cột keep = 1/0

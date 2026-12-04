@@ -6,6 +6,7 @@ outputs/generation/
 ecgerr/*.parquet
 ecgerr/*.jsonl
 ecgerr/rewrites/
+ecgerr/archive/
 outputs/*.parquet
 outputs/osf/
 /logs/

@@ -280,6 +280,8 @@ Giá trị canh 29999, và thời điểm âm (không áp cho trục), được 
   - Nguồn là câu tiếng Anh trong cột `report` của PTB-XL, chỉ lấy ECG fold 1–8 ngoài tập gốc, cộng phát biểu 12SL của chính các ECG đó.
   - `labels/12sl_statements.csv` chỉ có mã, không có câu chữ. Câu của một phát biểu (cột `statements_cat`, vd `PO;LAE`) là FullText của các mã trong `labels/mapping/12slv23ToSNOMED.csv` ghép lại ("Possible left atrial enlargement").
   - Chỉ giữ câu mà bộ A tìm ra đúng một mã và không có số đo.
+  - Phần còn lại của câu, ngoài phát hiện đó và các từ chỉ mức chắc chắn / phủ định, chỉ được gồm từ trung tính (quyết định 19).
+  - Không dùng câu chứa cụm hàm ý tần số như "Normal sinus rhythm" (quyết định 20).
   - Báo cáo PTB-XL được làm sạch trước (quyết định 18). Câu cuối của báo cáo bị cắt cụt ở 255 ký tự thì bỏ.
   - Câu 12SL có thêm hai điều kiện:
     - phát biểu chỉ được chứa **đúng một mã nội dung**, ngoài từ nối, mức chắc chắn và tuổi nhồi máu. "Sinus bradycardia with premature supraventricular complexes" có hai mã nên bị bỏ, vì bộ A không biết mã thứ hai và câu sẽ lén thêm một phát hiện vào R hoặc C⁺;
@@ -302,6 +304,9 @@ Giá trị canh 29999, và thời điểm âm (không áp cho trục), được 
     - C⁻ giữ: A(C⁻) − A(C⁺) đúng bằng phép biến đổi đã cài (kể cả các chỉnh sửa theo luật nhất quán), không thêm thay đổi nào khác, và không rỗng.
 - **Luật nhất quán**: `configs/consistency.yaml`. Áp sau mỗi phép cài lỗi chẩn đoán, trừ loại "mâu thuẫn nội tại". Ví dụ: đổi sang AFIB thì bỏ PR và nhịp xoang; đổi sang CLBBB/CRBBB thì nâng QRS lên 130 nếu QRS < 120; đổi sang 1AVB thì nâng PR lên 220 nếu PR ≤ 200.
 - **Tỷ lệ giữ lại tối thiểu**: 80% ở mỗi loại lỗi × cách hiện thực hóa, đo trên chạy thử 500 bộ ba trên ECG dev. Ô nào dưới mức này thì sửa trên dev trước khi mở rộng.
+  - Trước khi phần LLM xong, `07_ecgerr.py pilot` / `report` in bảng tạm chỉ gồm template và ngân hàng câu (`outputs/tables/E1_retention_pilot_partial.csv`). Ô LLM ghi là "chờ GPU", không bao giờ là 0%.
+  - Tỷ lệ 100% của template và ngân hàng câu không tự chứng minh nhãn đúng, vì câu của hai cách này được dựng để bộ A đọc được. Mỗi lần chạy thử phải đọc mẫu bằng mắt (quyết định 19, 20 đến từ việc đọc mẫu).
+- **Không ghi đè đầu ra** (luật vàng 3): mọi tệp trong `ecgerr/` (bộ ba, đối chứng, L0, ngân hàng câu, MIMIC, E8) được ghi qua `src/ecgmeta/ecgerr/outputs.py`. Nếu tệp đã có, bản cũ được chép sang `ecgerr/archive/<thời điểm chạy>/` trước khi ghi.
 
 ## 14. Quyết định thiết kế do kế hoạch chưa nêu cụ thể
 
@@ -366,6 +371,26 @@ Các quyết định này cố định cùng file quy tắc.
       - ngân hàng câu bỏ câu cuối của báo cáo đó;
       - nguồn (i) của bộ B và phép đo F1 trên fold 9 bỏ cả báo cáo, vì tập nhãn có thể chứa mã mà phần chữ đã mất;
       - E8 không chọn ECG đó, vì R_de thiếu nội dung thì không còn "cùng nội dung" với R_en.
+19. **Phần dư của câu ngân hàng** (`residual_ok` trong `src/ecgmeta/ecgerr/bank.py`, `uncovered_tokens` trong `checker_a.py`, danh sách ở `configs/experiments.yaml` mục `ecgerr.bank_residual`):
+    - Đọc mẫu chạy thử lần đầu (04/12, ECG dev) cho thấy điều kiện "bộ A tìm ra đúng một mã" chưa đủ, vì bộ A chỉ thấy những gì nó biết. Ví dụ:
+      - "Patient may be at increased risk of developing complete heart block" thành câu khẳng định 3AVB;
+      - "Sinus rhythm left venricular hypertrophy" thành SR, vì lỗi chính tả che mất LVH;
+      - "Sinus rhythm pr interval slightly prolonged" thành SR, đặt cạnh PR 168 ms;
+      - câu tiếng Đức "Sinusrhythmus lagetyp normal kammerhypertrophie…" thành LVH;
+      - "…, as before" (so với ECG trước).
+    - Quy tắc: bỏ khỏi câu phát hiện đó và các từ chỉ mức chắc chắn / phủ định mà bộ A nhận ra. Mọi từ còn lại phải thuộc danh sách trung tính (a, an, the, is, are, there, present, noted, seen, evident), hoặc nằm trong một cụm "không rõ tuổi" (age undetermined, of indeterminate age…).
+      - Cụm "không rõ tuổi" được giữ vì nó nói rằng không biết tuổi nhồi máu, khớp với cấu trúc vốn không có thông tin tuổi.
+      - Câu bị loại nếu còn "old", "recent", "acute", tên chuyển đạo, so sánh với ECG trước, từ sai chính tả, tiếng nước ngoài, hay giới từ treo ("Anterior myocardial infarction of").
+    - Kết quả: ngân hàng từ 618 câu / 58 mã còn 70 câu / 35 mã. 36 mã còn lại dùng template (cơ chế dự phòng có sẵn).
+    - Đánh đổi: ngân hàng ít đa dạng hơn nhưng nhãn của bộ ba đúng. Đa dạng ngôn ngữ đến từ phần LLM viết lại. Lọc tay (mục 13) vẫn áp lên 70 câu này.
+20. **Cụm hàm ý tần số** (`render_exclude` trong `configs/scp_lexicon.yaml`; `Lexicon.full_phrases` / `abbrevs` / `renderable`, `Parse.unrenderable`):
+    - "Normal sinus rhythm" và "NSR" hàm ý tần số 60–100, nhưng mã SR của PTB-XL có cả HR < 60 và > 100. Template từng viết "NSR, heart rate 50 bpm" và "NSR, heart rate 116 bpm" (gặp ở loại lỗi dev: omission, interval). Khi đó R tự mâu thuẫn, và một metric bắt được mâu thuẫn sẽ báo động giả trên C⁺.
+    - Không chọn cụm theo HR. Nếu làm vậy, lỗi HR vượt ngưỡng 60/100 sẽ đổi cả chữ trong C⁻, cho metric từ vựng thêm tín hiệu đúng ở mức L2 và làm lệch so sánh L1/L2 của E2.
+    - Quy tắc:
+      - bộ A vẫn đọc được hai cụm này;
+      - template, ngân hàng câu và câu đối chứng không bao giờ viết ra chúng;
+      - C⁺ hay C⁻ chứa cụm loại này mà R không có thì không được giữ. Luật này chặn LLM tự thêm "normal". R của ECGErr-MIMIC là văn bản máy thật, nên cụm có sẵn trong R vẫn được phép.
+    - Một mục `render_exclude` không phải là cụm của chính mã đó, hoặc làm mã không còn cụm nào để viết, thì code báo lỗi ngay khi nạp.
 
 ## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
 

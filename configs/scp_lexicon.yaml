@@ -21,6 +21,9 @@ codes:
     kind: rhythm
     phrases: [sinus rhythm, normal sinus rhythm, regular sinus rhythm, rhythm is sinus]
     abbrev: [SR, NSR]
+    # Bộ A vẫn đọc được, nhưng template / ngân hàng câu / đối chứng không bao giờ viết ra: "normal" hàm ý tần số
+    # 60-100, mà SR của PTB-XL có cả HR < 60 và > 100 (RULES.md mục 14, quyết định 20).
+    render_exclude: [normal sinus rhythm, NSR]
   AFIB:
     desc: atrial fibrillation
     kind: rhythm

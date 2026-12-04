@@ -27,10 +27,24 @@ def _report(tag: str) -> None:
     cfg = experiments()["ecgerr"]
     p = PATHS.ecgerr_dir / f"triples{tag}.parquet"
     ret = PATHS.tables_dir / f"E1_retention{tag}.csv"
-    if ret.exists():
+    gen = PATHS.ecgerr_dir / f"all_generated{tag}.parquet"
+    r = None
+    if ret.exists() and (not gen.exists() or ret.stat().st_mtime >= gen.stat().st_mtime):
         r = pd.read_csv(ret)
         header("Tỷ lệ giữ lại (kiểm tra A) theo loại lỗi x cách hiện thực hóa")
         show(r, n=80)
+    elif gen.exists():
+        # not finalized yet (LLM rewrite still on the GPU machine), or regenerated since: template + bank only.
+        # LLM cells are reported as pending, never as 0 %.
+        full = pd.read_parquet(gen)
+        n_pend = int(full["kept"].isna().sum())
+        r = B.retention_table(full)
+        PATHS.tables_dir.mkdir(parents=True, exist_ok=True)
+        r.to_csv(PATHS.tables_dir / f"E1_retention{tag}_partial.csv", index=False)
+        header(f"Tỷ lệ giữ lại TẠM (template + ngân hàng câu); {n_pend} bộ ba LLM chờ viết lại trên máy GPU "
+               f"-> outputs/tables/E1_retention{tag}_partial.csv")
+        show(r, n=80)
+    if r is not None:
         bad = r[r["retention"] < cfg["retention_min"]]
         if len(bad):
             print(f"\n[DỪNG] {len(bad)} ô < {cfg['retention_min']:.0%}: sửa template / luật nhất quán / prompt trên DEV "
@@ -71,6 +85,7 @@ def cmd_generate(pilot: bool) -> None:
         print(f"\n🖥️ Tiếp: python scripts/07b_rewrite.py --tag '{tag}' --role main --base-url http://localhost:8000/v1\n"
               f"        python scripts/07b_rewrite.py --tag '{tag}' --role third_family --base-url ...\n"
               f"   rồi: python scripts/07_ecgerr.py finalize --tag '{tag}'")
+        _report(tag)
     else:
         B.finalize(tag)
         _report(tag)
