@@ -30,6 +30,10 @@ def summary() -> None:
         "negated", lambda s: int((~s.astype(bool)).sum()))).reset_index())
     header(f"Ngân hàng câu: {len(kept)} câu (trước lọc tay {len(raw)}), {tab['code'].nunique()} mã")
     show(tab.sort_values("n_sentences"), n=80)
+    from ecgmeta.ecgerr.lexicon import get_lexicon
+
+    none = sorted(set(get_lexicon().codes) - set(tab["code"]))
+    print(f"{len(none)} mã không có câu nào trong ngân hàng (dùng template khi hiện thực hóa): {', '.join(none)}")
     PATHS.tables_dir.mkdir(parents=True, exist_ok=True)
     tab.to_csv(PATHS.tables_dir / "bank_per_code.csv", index=False)
 

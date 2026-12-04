@@ -47,7 +47,7 @@ Các file chia dữ liệu nằm trong `splits/`, do `scripts/03_make_splits.py`
 | `dev.csv`, `heldout.csv` | Tập gốc fold 9–10, ~400 ECG mỗi siêu lớp (NORM, MI, STTC, CD, HYP). ECG phải có mã SCP và ít nhất một trường số đo khớp. Chia 50/50 bằng `StratifiedGroupKFold` theo `patient_id`, phân tầng theo siêu lớp; không bệnh nhân nào nằm ở cả hai nửa (code có assert). Siêu lớp chính = `diagnostic_class` của mã chẩn đoán có likelihood cao nhất. Lấy `min(400, số ECG đủ điều kiện)` mỗi siêu lớp. Kết quả 04/12: 1.852 ECG (dev 913 / held-out 939). HYP chỉ có 252 ECG fold 9–10 mang siêu lớp chính HYP nên lấy cả 252; bốn siêu lớp kia đủ 400. |
 | `e7.csv`, `e9.csv`, `e7_swap.csv` | 1.000 ECG fold 10; 100 ECG E9 thuộc nửa held-out (phân tầng siêu lớp); mỗi ECG E7 ghép cố định với một ECG E7 của bệnh nhân khác |
 | `mimic_dev.csv`, `mimic_heldout.csv` | 1.000 bản ghi có QRS, nhịp tim hợp lệ và báo cáo máy, mỗi bệnh nhân một bản ghi, chia 50/50 theo `subject_id` |
-| `e8.csv` | ECG trong tập gốc có báo cáo gốc tiếng Đức (langdetect, xác suất ≥ 0,90) |
+| `e8.csv` | ECG trong tập gốc có báo cáo gốc tiếng Đức (langdetect trên báo cáo đã làm sạch, xác suất ≥ 0,90), trừ báo cáo bị cắt cụt ở 255 ký tự (quyết định 18). Kết quả 04/12: 429 ECG (dev 216, held-out 213). |
 | `eval5000.csv` | 5.000 bộ ba trên ECG held-out, phân tầng theo loại lỗi × cách hiện thực hóa; E5 và E6 dùng chung |
 | `dev_tuning.csv` | ~1.000 bộ ba thuộc ECG dev ∩ loại lỗi dev, dùng để chỉnh ECGJudge |
 
@@ -279,7 +279,16 @@ Giá trị canh 29999, và thời điểm âm (không áp cho trục), được 
 - **Ngân hàng câu thật**:
   - Nguồn là câu tiếng Anh trong cột `report` của PTB-XL, chỉ lấy ECG fold 1–8 ngoài tập gốc, cộng phát biểu 12SL của chính các ECG đó.
   - `labels/12sl_statements.csv` chỉ có mã, không có câu chữ. Câu của một phát biểu (cột `statements_cat`, vd `PO;LAE`) là FullText của các mã trong `labels/mapping/12slv23ToSNOMED.csv` ghép lại ("Possible left atrial enlargement").
-  - Chỉ giữ câu mà bộ A tìm ra đúng một mã và không có số đo, sau đó lọc tay 5–10 câu mỗi mã. Câu 12SL còn phải qua cầu nối SNOMED (mục 14, quyết định 17): mã bộ A tìm ra phải là ứng viên SNOMED của phát biểu, nếu không thì bỏ.
+  - Chỉ giữ câu mà bộ A tìm ra đúng một mã và không có số đo.
+  - Báo cáo PTB-XL được làm sạch trước (quyết định 18). Câu cuối của báo cáo bị cắt cụt ở 255 ký tự thì bỏ.
+  - Câu 12SL có thêm hai điều kiện:
+    - phát biểu chỉ được chứa **đúng một mã nội dung**, ngoài từ nối, mức chắc chắn và tuổi nhồi máu. "Sinus bradycardia with premature supraventricular complexes" có hai mã nên bị bỏ, vì bộ A không biết mã thứ hai và câu sẽ lén thêm một phát hiện vào R hoặc C⁺;
+    - mã bộ A tìm ra phải là ứng viên SNOMED của mã nội dung đó (mục 14, quyết định 17).
+  - Lọc tay: `annotations/bank_review.csv` gồm tối đa 10 câu mỗi mã, chọn những câu xuất hiện nhiều nhất.
+    - Khi cột `keep` đã được điền, ngân hàng **chỉ gồm câu đánh `keep = 1`**. Câu chưa ai duyệt không bao giờ được dùng.
+    - Mã không còn câu nào được duyệt thì dùng template.
+    - Chạy lại `06_build_bank.py` giữ nguyên các quyết định đã điền và sao lưu bản cũ.
+    - Chạy thử 500 bộ ba (mục 5.7) diễn ra trước khi lọc tay, nên dùng toàn bộ ngân hàng tự động; kết quả chạy thử chỉ để đo tỷ lệ giữ lại.
   - R và C⁺ chọn câu theo hai seed khác nhau. Mã nào không có câu trong ngân hàng thì dùng template cho mã đó.
 - **LLM viết lại**:
   - R giữ nguyên template style A. C⁺ và C⁻ (template style B) được viết lại **riêng rẽ**, mỗi cái một lần gọi, temperature 0,7.
@@ -349,6 +358,14 @@ Các quyết định này cố định cùng file quy tắc.
       - có nội dung nhưng không có mã SCP tương ứng (`no_scp_code`: trục, nhịp không xác định): nhãn rỗng;
       - còn lại: chưa biết, nên phát biểu chứa chúng bị bỏ.
     - Bảng kiểm từng mã nằm ở `outputs/tables/check_snomed_bridge.csv`, sinh bằng `scripts/02_data_checks.py --only bridge`. Bảng có cột `checker_a` để đối chiếu, nhưng nhãn không lấy từ cột này.
+18. **Làm sạch cột `report` của PTB-XL** (`clean_report`, `report_truncated` trong `src/ecgmeta/data/ptbxl.py`; áp ngay khi nạp, bản gốc giữ ở `report_raw`):
+    - 555 báo cáo kết thúc bằng ghi chú của người gán nhãn, ví dụ "Edit: IMI 80, CRBBB, (IMI 100, CRBBB, LAFB)".
+      - Ghi chú này không phải lời bác sĩ và **ghi thẳng mã SCP**, nên được bỏ ở mọi nơi.
+      - Nếu để lại, nó sẽ làm lộ nhãn vào văn bản huấn luyện của bộ B, vào tham chiếu tiếng Đức của E8 và vào ngân hàng câu.
+    - Cột `report` bị cắt ở 255 ký tự: 535 báo cáo dài đúng 255 ký tự và dừng giữa câu. Báo cáo đã làm sạch dài ≥ 255 ký tự mà không kết thúc bằng `.`, `!` hay `?` được coi là bị cắt cụt, và được xử lý như sau:
+      - ngân hàng câu bỏ câu cuối của báo cáo đó;
+      - nguồn (i) của bộ B và phép đo F1 trên fold 9 bỏ cả báo cáo, vì tập nhãn có thể chứa mã mà phần chữ đã mất;
+      - E8 không chọn ECG đó, vì R_de thiếu nội dung thì không còn "cùng nội dung" với R_en.
 
 ## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
 
@@ -369,12 +386,12 @@ Quy tắc: trường nào có < 70% ECG khớp thì bỏ khỏi E4, hoặc chỉ
 
 **MIMIC-IV-ECG** (800.035 bản ghi): % tính được HR 99,8, PR 84,3, QRS 99,8, QT 99,8, QTc 99,8, trục 99,4. Báo cáo máy không rỗng ở 100% bản ghi. Mọi trường đều tính được, nên làm E4-MIMIC cho cả 5 trường.
 
-**Kiểm tra 2: ngôn ngữ của cột `report`** (langdetect, seed 0):
+**Kiểm tra 2: ngôn ngữ của cột `report`** (langdetect, seed 0, trên báo cáo đã bỏ ghi chú "Edit:", quyết định 18):
 
 | Tập | n | % tiếng Đức | % tiếng Anh | % khác |
 |---|---|---|---|---|
-| Toàn PTB-XL | 21.799 | 41,7 | 37,2 | 21,1 |
-| Fold 9–10 | 4.381 | 30,7 | 40,0 | 29,3 |
+| Toàn PTB-XL | 21.799 | 41,6 | 37,2 | 21,2 |
+| Fold 9–10 | 4.381 | 30,6 | 39,9 | 29,5 |
 
 - Số thật khác với con số ~71% Đức / 28% Anh của đề cương.
 - Nhóm "khác" gồm hai phần, nên tỷ lệ tiếng Đức thật cao hơn 41,7%:

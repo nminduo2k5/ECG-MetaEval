@@ -32,7 +32,9 @@ def _english_reports(db: pd.DataFrame, folds: list[int]) -> list[tuple[str, set[
 
     out = []
     for _, r in db[db["strat_fold"].isin(folds)].iterrows():
-        rep = r.get("report")
+        rep = r.get("report")           # cleaned: no annotator "Edit:" note (it names the codes)
+        if r.get("report_truncated", False):
+            continue                     # cut at 255 characters: the label set may name codes the text lost
         if isinstance(rep, str) and rep.strip():
             lang, p = detect_language(rep)
             if lang == "en" and p >= 0.9:

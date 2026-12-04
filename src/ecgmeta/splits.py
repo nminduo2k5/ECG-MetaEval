@@ -142,7 +142,9 @@ def make_e8(db: pd.DataFrame, dev: pd.DataFrame, ho: pd.DataFrame) -> pd.DataFra
     pool = pd.concat([dev.assign(split="dev"), ho.assign(split="heldout")])
     rows = []
     for r in pool.itertuples(index=False):
-        rep = db.at[r.ecg_id, "report"]
+        if bool(db.at[r.ecg_id, "report_truncated"]):
+            continue        # R_de cut at 255 characters is not "the same content" as R_en (RULES 14.10)
+        rep = db.at[r.ecg_id, "report"]      # cleaned: no annotator "Edit:" note
         lang, prob = detect_language(rep if isinstance(rep, str) else "")
         if lang == "de" and prob >= thr:
             rows.append({"ecg_id": r.ecg_id, "patient_id": r.patient_id, "split": r.split, "lang_prob": round(prob, 3)})

@@ -13,6 +13,10 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
     - `scripts/fetch_parallel.py`: tải song song theo khúc, tải tiếp được;
     - `scripts/unzip_resume.py`: giải nén tiếp được, kiểm SHA256 song song;
     - lý do: tải một luồng từ S3 chỉ được ~200 KB/s, và `unzip -n` trên Windows rất chậm vì chi phí tính theo từng tệp.
+  - Kiểm lại độc lập bằng `scripts/verify_data.py` (bảng `outputs/tables/data_integrity.csv`):
+    - tải `SHA256SUMS.txt` trực tiếp từ physionet.org; bản trên ổ giống hệt (PTB-XL, PTB-XL+);
+    - băm lại mọi tệp: PTB-XL 87.203/87.203, PTB-XL+ 368.764/368.764, MIMIC 2/2 khớp; 0 sai, 0 thiếu, 0 tệp lạ.
+  - `git init` và commit đầu (cục bộ, nhánh `main`, chưa có remote). Dữ liệu không vào git (`.gitignore`). `.gitattributes` giữ LF cho script `.sh` chạy trên máy GPU.
   - Chạy `01b_inspect_ptbxl_plus.py` và `02_data_checks.py`; số liệu ở `RULES.md` mục 15. Đặt `configs/ptbxl_plus_columns.yaml` thành `verified: true`.
   - Viết cầu nối SNOMED 12SL → SCP (`src/ecgmeta/data/snomed_bridge.py`, `RULES.md` mục 14, quyết định 17). Nối nó vào ngân hàng câu (làm bộ lọc) và vào nguồn (ii) của bộ B (làm nhãn): 990 mẫu trên fold 1–8. Thêm `tests/test_snomed_bridge.py`.
   - Kết quả `pytest`: 51 qua, 1 bỏ qua (chờ ví dụ mục 2.7 của đề cương).
@@ -29,7 +33,7 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - Tệp ZIP gốc (`data/ptb-xl-1.0.3.zip` 1,8 GB, `data/ptb-xl-plus-1.0.1.zip` 0,7 GB) giữ lại tới khi thầy đồng ý xóa.
   - Đã chạy `scripts/03_make_splits.py` (seed 20261204):
     - tập gốc 1.852 ECG: dev 913 ECG / 859 bệnh nhân, held-out 939 ECG / 860 bệnh nhân;
-    - E7 1.000 ECG, E9 100 ECG, cặp ghép bệnh nhân khác 1.000, MIMIC 500/500, E8 470 ECG;
+    - E7 1.000 ECG, E9 100 ECG, cặp ghép bệnh nhân khác 1.000, MIMIC 500/500, E8 429 ECG (470 trước khi bỏ báo cáo bị cắt cụt, quyết định 18);
     - tập gốc ít hơn ~2.000 vì fold 9–10 chỉ có 252 ECG mang siêu lớp chính HYP (quy tắc `min(400, số có sẵn)`);
     - splits phải được commit cùng tag `rules-frozen`, và sau tag không chạy lại.
 - **Còn phải làm trước khi gắn tag `rules-frozen`**:

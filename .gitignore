@@ -1,5 +1,5 @@
 # Dữ liệu gốc: KHÔNG commit (giấy phép + dung lượng)
-data/
+/data/
 outputs/raw/
 outputs/cache/
 outputs/generation/
@@ -8,9 +8,9 @@ ecgerr/*.jsonl
 ecgerr/rewrites/
 outputs/*.parquet
 outputs/osf/
-logs/
+/logs/
 annotations/private/
-checkpoints/
+/checkpoints/
 *.safetensors
 *.bin
 *.pt
