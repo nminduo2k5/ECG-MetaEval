@@ -98,9 +98,13 @@ def test_self_check_reconstruction_labels():
 
 
 def test_rules_open_questions_block_the_tag():
+    """The marker still blocks the tag; since 06/12/2026 (thầy duyệt toàn bộ) RULES.md has none left."""
     freeze = _script("04_freeze_rules.py", "freeze_rules_04_block")
+    for marker in ("**Câu hỏi, chờ thầy:** x?", "cần thầy chốt", "Thầy cần chốt ba ô này"):
+        assert freeze.PENDING_ADVISOR.search(marker), marker
     rules = (REPO / "RULES.md").read_text(encoding="utf-8")
-    assert "chờ thầy" in rules and freeze.PENDING_ADVISOR.search(rules)
+    assert not freeze.PENDING_ADVISOR.search(rules)
+    assert "Ngày 06/12/2026 thầy duyệt toàn bộ các mục còn mở (danh sách ở mục 14)" in rules
 
 
 def test_freeze_requires_e5_e6_splits(monkeypatch, tmp_path):
@@ -136,14 +140,21 @@ def test_analyze_precision_step_is_dev_only(monkeypatch, capsys):
     assert bool(out.iloc[0]["enlarge"]) and "11250" in capsys.readouterr().out
 
 
-def test_f2_plots_template_and_marks_bank_disagreement(monkeypatch):
+def test_f2_plots_template_and_marks_second_check_disagreement(monkeypatch):
+    """The dagger compares the template cell with its second check: the real bank part (rhythm_sub, bbb_swap), or
+    the LLM part where the bank part is template text at the error site (qtc; quyết định 24)."""
     from ecgmeta.figures import make_figures as F
 
     rows = []
-    for real, lo_low in (("template", [False, True]), ("bank", [True, True]), ("all", [False, False])):
-        for et, low in zip(["qtc", "axis"], lo_low):
+    low = {  # error_type -> lo_le_0.5 per realization
+        "rhythm_sub": {"template": False, "bank": True, "llm": False, "all": False},   # bank disagrees -> †
+        "bbb_swap": {"template": False, "bank": False, "llm": True, "all": False},     # bank agrees (llm ignored)
+        "qtc": {"template": False, "bank": False, "llm": True, "all": False},          # llm disagrees -> † (bank ignored)
+    }
+    for et, per in low.items():
+        for real, lo in per.items():
             rows.append({"metric": "bleu4", "error_type": et, "realization": real,
-                         "dp": {"template": 0.9, "bank": 0.6, "all": 0.7}[real], "lo_le_0.5": low})
+                         "dp": {"template": 0.9, "bank": 0.6, "llm": 0.55, "all": 0.7}[real], "lo_le_0.5": lo})
     monkeypatch.setattr(F, "_read", lambda name: pd.DataFrame(rows))
     got = {}
 
@@ -151,8 +162,20 @@ def test_f2_plots_template_and_marks_bank_disagreement(monkeypatch):
         ax = fig.axes[0]
         got["title"] = ax.get_title(loc="left")
         got["texts"] = sorted(x.get_text() for x in ax.texts)
+        got["yticks"] = [t.get_text() for t in ax.get_yticklabels()]
 
     monkeypatch.setattr(F, "_save", save)
     F.f2_heatmap()
-    assert "phần template" in got["title"] and "†" in got["title"]
-    assert got["texts"] == ["0.90", "0.90†"]      # qtc: template detects, bank does not; axis: both fail
+    assert "phần template" in got["title"] and "†" in got["title"] and "phần LLM" in got["title"]
+    assert got["texts"] == ["0.90", "0.90†", "0.90†"]
+    assert "qtc *" in got["yticks"] and "rhythm_sub" in got["yticks"] and "bbb_swap" in got["yticks"]
+
+
+def test_f2_second_check_reads_e2_detection_column():
+    from ecgmeta.figures import make_figures as F
+
+    cells = pd.DataFrame({"metric": ["bleu4"] * 3, "metric_id": ["bleu4"] * 3, "error_type": ["qtc"] * 3,
+                          "realization": ["template", "bank", "llm"], "lo_le_0.5": [False, False, True]})
+    det = pd.DataFrame({"metric_id": ["bleu4"], "error_type": ["qtc"], "second_check": ["llm"]})
+    assert list(F.second_check_cells(cells, det)["realization"]) == ["llm"]
+    assert list(F.second_check_cells(cells, None)["realization"]) == ["llm"]       # same rule from taxonomy.yaml

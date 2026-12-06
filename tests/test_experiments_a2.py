@@ -58,7 +58,7 @@ def test_t2_columns(sandbox):
     t = e1.t2_table(pd.DataFrame(rows)).set_index("error_type")
     for c in ("how_vi", "example", "severity", "severity_alt", "threshold", "l0_tolerance", "group_vi", "n_kept_total"):
         assert c in t.columns, c
-    assert "QTc > 500 ms" in t.loc["qtc", "threshold"] and "nam > 450" in t.loc["qtc", "threshold"]
+    assert "QTc > 500 ms" in t.loc["qtc", "threshold"] and "nam ≥ 450" in t.loc["qtc", "threshold"]   # decision 3
     assert "L2 significant" in t.loc["qtc", "severity"] and "critical" in t.loc["qtc", "severity"]
     assert t.loc["rhythm_sub", "severity"] == "critical" and pd.isna(t.loc["rhythm_sub", "threshold"])
     assert t.loc["qtc", "n_kept_total"] == 16

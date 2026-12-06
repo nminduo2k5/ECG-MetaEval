@@ -24,8 +24,10 @@ def abnormal(field: str, v: float, sex: str | None = None, variant: str = "prima
         return v >= th["QRS"]["upper"]
     if field == "QTc":
         if variant == "sex":
+            # secondary analysis: Part IV Recommendation (e246) says "460 ms or longer in women and 450 ms or longer
+            # in men", so the sex-specific limits are inclusive (>=; decision 3, thầy duyệt 06/12/2026)
             lim = th["QTc"]["upper_female"] if sex == "F" else th["QTc"]["upper_male"]
-            return v > lim
+            return v >= lim
         return v > th["QTc"]["upper"]
     if field == "AXIS":
         return v < th["AXIS"]["lower"] or v > th["AXIS"]["upper"]

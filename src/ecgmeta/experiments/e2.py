@@ -1,6 +1,8 @@
 """E2 — detection by error type (RQ1, RQ3): D_p, ties, bootstrap CI by ECG per metric x error type x
-realization; FAR on meaning-preserving controls with δ chosen on DEV ECGs. Reported on held-out ECGs
-(dev shown as supplementary). Supplementary: the C+ = R design (shows how easily it is gamed).
+realization; FAR on meaning-preserving controls with δ from the significant triples of splits/dev_tuning.csv for
+every metric (quyết định 19, thầy duyệt 06/12/2026: the basis of ECGJudge and E5; column delta_basis; every dev
+triple while dev_tuning.csv is missing). Reported on held-out ECGs (dev shown as supplementary). Supplementary:
+the C+ = R design (shows how easily it is gamed).
 
 Main result (đề cương L327, L329): the TEMPLATE part. A conclusion is a main conclusion only if it also holds
 on the BANK part (column holds_template_and_bank). The LLM part is secondary; realization 'all' (the three
@@ -27,7 +29,12 @@ meaning-preserving controls stay in FAR (a control does not depend on the error)
 Bank check (ECGE-08, RULES.md mục 16): for the types in taxonomy.yaml bank_template_at_error_site the bank part
 uses template text at the error site, so "holds on the bank part" is not a real check there. E2_detection marks
 them (bank_template_at_error_site, bank_check); holds_template_and_real_bank and trusted_template_and_real_bank
-are False for them, whatever the bank numbers say."""
+are False for them, whatever the bank numbers say. For those types the LLM part is the second check (quyết định
+24, thầy duyệt 06/12/2026): second_check = 'llm', and holds_template_and_second_check /
+trusted_template_and_second_check read the LLM part; for the other types second_check = 'bank'.
+
+GREEN (FAM-EXC-GREEN, quyết định 34, thầy duyệt 06/12/2026): its cells on the LLM part get role 'mô tả', are not
+family-1 members and are never a second check (common.EXCLUDED_FROM_CONCLUSIONS)."""
 from __future__ import annotations
 
 import difflib
@@ -40,7 +47,8 @@ from ..config import PATHS, taxonomy, thresholds
 from ..ecgerr.errors import omission_tier
 from ..metrics.all_metrics import FINAL_METRICS
 from ..stats.core import decision, dp_ci, far_ci, holm_within, p_greater, subset_dp_diff
-from .common import _pairs_cached, available_metrics, control_scores, display, far_threshold, save_table, triple_scores, wide
+from .common import (EXCLUDED_NOTE, _pairs_cached, available_metrics, control_scores, display, excluded_from_conclusions,
+                     far_delta_basis, save_table, triple_scores, wide)
 
 PARTS = ("template", "bank", "llm")
 ROLE = {"template": "chính", "bank": "kiểm tra chính", "llm": "phụ", "all": "mô tả"}
@@ -72,6 +80,16 @@ def bank_check_label(error_type: str) -> str:
     if not scope:
         return BANK_REAL
     return BANK_TEMPLATE + (" (một phần)" if scope == "partly" else "")
+
+
+def second_check_part(error_type: str, metric: str | None = None) -> str | None:
+    """Part that checks a template conclusion: 'bank' where the bank part is real text at the error site, 'llm'
+    for the bank_template_at_error_site types (quyết định 24). None when that part is excluded from conclusions
+    for this metric (GREEN on the LLM part)."""
+    part = "llm" if bank_template_scope(error_type) else "bank"
+    if metric is not None and excluded_from_conclusions(metric, part):
+        return None
+    return part
 
 
 def direction(error_type: str, detail) -> str | None:
@@ -137,7 +155,8 @@ def family1(cells: pd.DataFrame) -> pd.DataFrame:
     alpha = float(c.get("detect_alpha_one_sided", 0.025))
     by = ["realization", "error_type"] if c.get("family1_scope", "per_error_type") == "per_error_type" else ["realization"]
     out = cells.copy()
-    out["family1_member"] = out["metric_id"].map(_base).isin(FINAL_METRICS) & out["p_dp_gt_0.5"].notna()
+    excl = np.array([excluded_from_conclusions(m, r) for m, r in zip(out["metric_id"], out["realization"])], bool)
+    out["family1_member"] = out["metric_id"].map(_base).isin(FINAL_METRICS) & out["p_dp_gt_0.5"].notna() & ~excl
     out["p_holm_family1"] = np.nan
     out["dp_gt_0.5_holm"] = False
     mem = out[out["family1_member"]]
@@ -178,6 +197,12 @@ def detection_summary(cells: pd.DataFrame) -> pd.DataFrame:
         row["bank_check"] = bank_check_label(et)
         row["holds_template_and_real_bank"] = row["holds_template_and_bank"] and not scope
         row["trusted_template_and_real_bank"] = row["trusted_template_and_bank"] and not scope
+        # quyết định 24: the LLM part is the second check where the bank part is template text at the error site
+        sc = second_check_part(et, mid)
+        row["second_check"] = sc or "không có"
+        row["detected_second_check"] = bool(row[f"detected_{sc}"]) if sc else False
+        row["holds_template_and_second_check"] = bool(row["detected_template"] and row["detected_second_check"])
+        row["trusted_template_and_second_check"] = bool(row["trusted_template"] and (row[f"trusted_{sc}"] if sc else False))
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -218,7 +243,7 @@ def run(metrics: list[str] | None = None, split: str = "heldout") -> dict:
         ts = triple_scores(m)
         if ts["s_pos"].isna().all():
             continue
-        delta = far_threshold(m, ts=ts)
+        delta, delta_basis = far_delta_basis(m, ts=ts)
         ev_all = ts[ts["split"] == split]
         ev, ev_sec = split_omission_tier(ev_all, meta)
         o = dp_ci(ev)
@@ -231,15 +256,18 @@ def run(metrics: list[str] | None = None, split: str = "heldout") -> dict:
         overall_rows.append({"metric": display(m), "metric_id": m, "dp": o["dp"], "dp_lo": o["lo"], "dp_hi": o["hi"],
                              "ties": o["ties"], "far": f["far"], "far_lo": f["lo"], "far_hi": f["hi"],
                              **{f"far_{real}": far[real]["far"] for real in PARTS},
-                             "delta": delta, "n": o["n"], **_passes(o["dp"], f["far"]),
+                             "delta": delta, "delta_basis": delta_basis, "n": o["n"], **_passes(o["dp"], f["far"]),
                              "note": "mô tả (gộp mọi loại lỗi); quy tắc đáng tin xét theo từng loại lỗi ở E2_cells"})
         # cells: metric x error type x realization (+ 'all' = parts pooled, descriptive)
         for (et, real), g in list(ev.groupby(["error_type", "realization"])) + \
                 [((et, "all"), g) for et, g in ev.groupby("error_type")]:
             r = dp_ci(g)
             far_r = far.get(real, far["all"])["far"]
+            excl = excluded_from_conclusions(m, real)
             cell_rows.append({"metric": display(m), "metric_id": m, "error_type": et, "group_vi": group_of(et),
-                              "realization": real, "role": ROLE.get(real, ""), **_dp_row(r), "lo_le_0.5": r["lo"] <= 0.5,
+                              "realization": real, "role": "mô tả" if excl else ROLE.get(real, ""),
+                              "excluded_from_conclusions": excl, "note": EXCLUDED_NOTE if excl else "",
+                              **_dp_row(r), "lo_le_0.5": r["lo"] <= 0.5,
                               "p_dp_gt_0.5": p_greater(r.get("boot", []), 0.5, point=r["dp"], method=p_method),
                               "far": far_r, **_passes(r["dp"], far_r)})
         # error groups (Bảng 13 'Nhóm'): pooled and per main part
@@ -282,14 +310,16 @@ def run(metrics: list[str] | None = None, split: str = "heldout") -> dict:
             for real, gr in [("all", g)] + list(g.groupby("realization")):
                 r = far_ci(gr, delta)
                 far_rows.append({"metric": display(m), "control_type": ct, "realization": real, "far": r["far"],
-                                 "lo": r["lo"], "hi": r["hi"], "n": r["n"], "delta": delta, "in_pooled_far": True})
+                                 "lo": r["lo"], "hi": r["hi"], "n": r["n"], "delta": delta, "delta_basis": delta_basis,
+                                 "in_pooled_far": True})
         # C+ vs R: drop = score(R,R) - score(C+,R), same δ; reported outside the pooled FAR
         cr = wide("ecgerr", "R_as_Cpos", "Cpos", m)
         cr = cr[cr["split"] == split].rename(columns={"s_neg": "s_ctrl"})
         if len(cr) and cr[["s_pos", "s_ctrl"]].notna().all(axis=1).any():
             r = far_ci(cr, delta)
             far_rows.append({"metric": display(m), "control_type": "cpos_vs_r", "realization": "all", "far": r["far"],
-                             "lo": r["lo"], "hi": r["hi"], "n": r["n"], "delta": delta, "in_pooled_far": False})
+                             "lo": r["lo"], "hi": r["hi"], "n": r["n"], "delta": delta, "delta_basis": delta_basis,
+                             "in_pooled_far": False})
         # supplementary: C+ = R
         sup = wide("ecgerr", "R_as_Cpos", "Cneg", m)
         sup = sup[sup["split"] == split]

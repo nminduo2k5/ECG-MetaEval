@@ -7,8 +7,9 @@
 # - venv riêng theo stage: transfer_crimson -> $WORK/venv-crimson (requirements-crimson.txt, ghim vLLM 0.32.0);
 #   transfer_green -> $WORK/venv-green (green-score); transfer_ratescore -> $WORK/venv-ratescore (RaTEScore);
 #   gen_* -> scripts/generators/setup_<mô hình>.sh cho mỗi mô hình trong GENERATORS (venv Python 3.10 của từng repo).
-# - ghi `uv pip freeze` của mọi venv vào $ECGMETA_STATE/outputs/sessions/<phiên>.freeze*.txt (đem về nhà; lần đầu
-#   commit thành env/lock-gpu.txt, env/lock-crimson.txt, ...).
+# - ghi `uv pip freeze --exclude-editable` của mọi venv vào $ECGMETA_STATE/outputs/sessions/<phiên>.freeze*.txt (đem
+#   về nhà; lần đầu commit thành env/lock-gpu.txt, env/lock-crimson.txt, ...; không có dòng `-e` của chính repo, nên
+#   dùng thẳng làm file ràng buộc `-c` được).
 # Không bao giờ in HF_TOKEN; không chạy `huggingface-cli login` (lệnh đó ghi token xuống đĩa).
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -44,29 +45,29 @@ REQ_ARGS=(-r requirements-gpu.txt)
 echo "[bootstrap] venv chính $VENV (Python $PYV)"
 install_venv "$VENV" "$PYV" "$(stamp_of requirements-gpu.txt "$LOCK")" "${REQ_ARGS[@]}"
 case "$STAGE" in
-  smoke|e5|e9_backbones)   # MedGemma 27B bitsandbytes (env/gpu_profiles.yaml model_specs: plugin)
+  smoke|smoke_e5|e5|e9_backbones)   # MedGemma 27B bitsandbytes (env/gpu_profiles.yaml model_specs: plugin)
     uv pip install -q -p "$VENV/bin/python" "vllm-bnb-plugin==0.0.3" ;;
 esac
-uv pip freeze -p "$VENV/bin/python" > "$FREEZE_DIR/$SESSION.freeze.txt"
+uv pip freeze --exclude-editable -p "$VENV/bin/python" > "$FREEZE_DIR/$SESSION.freeze.txt"
 
 case "$STAGE" in
   transfer_crimson)
     C_ARGS=(-r requirements-crimson.txt)
     [ -f env/lock-crimson.txt ] && C_ARGS+=(-c env/lock-crimson.txt)
     install_venv "$WORK/venv-crimson" "$PYV" "$(stamp_of requirements-crimson.txt env/lock-crimson.txt)" "${C_ARGS[@]}"
-    uv pip freeze -p "$WORK/venv-crimson/bin/python" > "$FREEZE_DIR/$SESSION.freeze-crimson.txt" ;;
+    uv pip freeze --exclude-editable -p "$WORK/venv-crimson/bin/python" > "$FREEZE_DIR/$SESSION.freeze-crimson.txt" ;;
   transfer_green)
     # GREEN: gói chính thức green-score (mã gốc của tác giả, quyết định 22); venv riêng vì nó kéo transformers khác
     G_ARGS=("green-score" pandas pyarrow pyyaml tqdm)
     [ -f env/lock-green.txt ] && G_ARGS+=(-c env/lock-green.txt)
     install_venv "$WORK/venv-green" "${ECGMETA_GREEN_PYTHON:-3.11}" "green-$(stamp_of env/lock-green.txt)" "${G_ARGS[@]}"
-    uv pip freeze -p "$WORK/venv-green/bin/python" > "$FREEZE_DIR/$SESSION.freeze-green.txt" ;;
+    uv pip freeze --exclude-editable -p "$WORK/venv-green/bin/python" > "$FREEZE_DIR/$SESSION.freeze-green.txt" ;;
   transfer_ratescore)
     R_ARGS=(RaTEScore pandas pyarrow pyyaml tqdm)
     [ -f env/lock-ratescore.txt ] && R_ARGS+=(-c env/lock-ratescore.txt)
     install_venv "$WORK/venv-ratescore" "${ECGMETA_RATESCORE_PYTHON:-3.11}" "rate-$(stamp_of env/lock-ratescore.txt)" \
       "${R_ARGS[@]}"
-    uv pip freeze -p "$WORK/venv-ratescore/bin/python" > "$FREEZE_DIR/$SESSION.freeze-ratescore.txt" ;;
+    uv pip freeze --exclude-editable -p "$WORK/venv-ratescore/bin/python" > "$FREEZE_DIR/$SESSION.freeze-ratescore.txt" ;;
   gen_*)
     # the generators' own plotting tools (gpu_queue_B.sh generate() renders the inputs on this machine first)
     echo "[bootstrap] scripts/generators/setup_render.sh"

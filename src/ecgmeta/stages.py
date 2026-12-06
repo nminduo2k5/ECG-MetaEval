@@ -298,8 +298,9 @@ INPUT_GROUPS: dict[str, tuple[bool, Callable[[], list[Path]]]] = {
                    + _glob("ecgerr/structured_e7.jsonl")),
     "ptbxl_plus": (True, _ptbxl_plus),
     "structured": (True, lambda: _glob("ecgerr/structured.jsonl")),
-    # dev-only pilot pairs for the bench (scripts/bench_vllm.py refuses held-out ECGs)
-    "bench": (False, lambda: _glob("ecgerr/all_generated_pilot.parquet") + _glob("outputs/bench/pilot_pairs.parquet")),
+    # dev-only pilot pairs for the bench (scripts/bench_vllm.py refuses held-out ECGs); required: smoke / smoke_e5
+    # have nothing to score without them (python scripts/07_ecgerr.py pilot at home)
+    "bench": (True,lambda: _glob("ecgerr/all_generated_pilot.parquet") + _glob("outputs/bench/pilot_pairs.parquet")),
     # bench summaries of the smoke stages (synced home by sync_home.py); the e5 / e9_backbones preflight reads them
     "smoke_records": (False, lambda: sorted((PATHS.outputs_dir / "bench").glob("summary_*.jsonl"))),
 }

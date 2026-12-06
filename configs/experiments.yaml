@@ -21,7 +21,7 @@ e7:
   n_ecg: 1000
   fold: 10
   # ECG có trong dữ liệu huấn luyện ECGInstruct của cả 3 mô hình sinh báo cáo, và mọi ECG khác của cùng bệnh nhân,
-  # thì không chọn vào E7/E9 (RULES.md quyết định 24, chờ thầy xác nhận; null = chọn như kế hoạch ban đầu).
+  # thì không chọn vào E7/E9 (RULES.md quyết định 24, thầy duyệt 06/12/2026; null = chọn như kế hoạch ban đầu).
   # Danh sách tạo bằng scripts/02b_ecginstruct_overlap.py
   exclude_seen_by_generators: annotations/provenance/ecginstruct_ptbxl_ids.csv
   conditions: [real, zeroed, swap]

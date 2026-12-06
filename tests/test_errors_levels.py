@@ -162,9 +162,21 @@ def test_sex_specific_qtc_flag_needs_known_sex():
     from ecgmeta.ecgerr.levels import _detail
 
     assert _detail("QTc", 440, 470, "L2", 30, "up", "U", None)["crosses_threshold_sex"] is None
-    assert _detail("QTc", 440, 470, "L1", 30, "up", "M", None)["crosses_threshold_sex"] is True    # > 450
-    assert _detail("QTc", 440, 455, "L1", 15, "up", "F", None)["crosses_threshold_sex"] is False   # not > 460
+    assert _detail("QTc", 440, 470, "L1", 30, "up", "M", None)["crosses_threshold_sex"] is True    # >= 450
+    assert _detail("QTc", 440, 455, "L1", 15, "up", "F", None)["crosses_threshold_sex"] is False   # not >= 460
     assert _detail("QRS", 100, 125, "L2", 25, "up", "U", None)["crosses_threshold_sex"] is False
+
+
+def test_sex_specific_qtc_limits_are_inclusive():
+    """Decision 3 (thầy duyệt 06/12/2026): >= 450 ms (men) / >= 460 ms (women), as Part IV e246 says."""
+    from ecgmeta.ecgerr.levels import _detail, abnormal
+
+    assert abnormal("QTc", 450, "M", "sex") and not abnormal("QTc", 449, "M", "sex")
+    assert abnormal("QTc", 460, "F", "sex") and not abnormal("QTc", 459, "F", "sex")
+    assert not abnormal("QTc", 500, None)                     # primary analysis unchanged: > 500
+    assert _detail("QTc", 440, 450, "L1", 10, "up", "M", None)["crosses_threshold_sex"] is True
+    assert _detail("QTc", 445, 460, "L1", 15, "up", "F", None)["crosses_threshold_sex"] is True
+    assert _detail("QTc", 445, 459, "L1", 14, "up", "F", None)["crosses_threshold_sex"] is False
 
 
 def test_classify_change_and_severity():

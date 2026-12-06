@@ -5,8 +5,10 @@
 * threshold gap = D_p(L2) - D_p(L1) on matched pairs with the same Δ; 95% CI from resampling SOURCE ECGs
   (shared multinomial weights over ECGs, đề cương L475)
 * L0 penalty rate: share of L0 variants scored lower than C+ (strict, and with δ)
-* secondary (RULES.md mục 4): QTc by the sex-specific limits (450 men / 460 women):
+* secondary (RULES.md mục 4): QTc by the sex-specific limits (>= 450 men / >= 460 women, decision 3):
   D_p(crosses_threshold_sex) - D_p(not crossing), rows with unknown sex dropped
+* PTB-XL: δ on the common basis of E2 (splits/dev_tuning.csv significant triples, quyết định 19, thầy duyệt
+  06/12/2026; column delta_basis)
 * MIMIC: same analysis; δ and every choice from MIMIC dev, reported on MIMIC held-out."""
 from __future__ import annotations
 
@@ -15,7 +17,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from ..stats.core import _group_sums, bootstrap_weights, dp_ci, ratio_bootstrap, subset_dp_diff, win_vector
-from .common import available_metrics, display, far_threshold, save_table, wide
+from .common import available_metrics, display, far_delta_basis, far_threshold, save_table, wide
 
 MEAS_TYPES = ["interval", "qtc", "axis", "hr"]
 
@@ -102,7 +104,10 @@ def analyse(dataset: str, l0_dataset: str, split: str, metrics: list[str]) -> di
             continue
         ts = _with_meta(ts, dataset)
         ts = ts[ts["error_type"].isin(MEAS_TYPES)]
-        delta = far_threshold(m, ts=wide(dataset, "Cpos", "Cneg", m))  # δ from dev of the same dataset
+        if dataset == "ecgerr":     # PTB-XL: the same δ as E2 (dev_tuning basis)
+            delta, delta_basis = far_delta_basis(m, ts=wide(dataset, "Cpos", "Cneg", m))
+        else:                       # MIMIC: δ from MIMIC dev (RULES.md mục 8 điểm 8)
+            delta, delta_basis = far_threshold(m, ts=wide(dataset, "Cpos", "Cneg", m)), "mimic_dev"
         ev = ts[ts["split"] == split]
         ev = ev.assign(abs_delta=pd.to_numeric(ev["delta"], errors="coerce").abs())
         rows_delta += _delta_rows(dataset, m, ev)
@@ -121,7 +126,8 @@ def analyse(dataset: str, l0_dataset: str, split: str, metrics: list[str]) -> di
             r1 = ratio_bootstrap(l0["ecg_id"].to_numpy(), pen_strict.to_numpy())
             r2 = ratio_bootstrap(l0["ecg_id"].to_numpy(), pen_delta.to_numpy())
             rows_l0.append({"dataset": dataset, "metric": display(m), "l0_penalty_strict": r1["point"], "lo": r1["lo"], "hi": r1["hi"],
-                            "l0_penalty_delta": r2["point"], "lo_d": r2["lo"], "hi_d": r2["hi"], "delta": delta, "n": len(l0)})
+                            "l0_penalty_delta": r2["point"], "lo_d": r2["lo"], "hi_d": r2["hi"], "delta": delta,
+                            "delta_basis": delta_basis, "n": len(l0)})
             # L0 by field x |Δ|: detection = win rate of C+ over the L0 variant (ties 0.5)
             l0m = _with_meta(l0, l0_dataset)
             l0m = l0m.assign(abs_delta=pd.to_numeric(l0m["delta"], errors="coerce").abs())

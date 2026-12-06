@@ -76,7 +76,7 @@ if want 8; then
   if [ "${A8_INTERACTIVE:-0}" = "1" ]; then
     step "8 A: server backbone chính cho vòng chỉnh ECGJudge trên dev (12-14/12). Ctrl-C khi xong."
     echo "Trong cửa sổ khác: python scripts/11_run_metric.py --metric ecgjudge single_same_info single_with_tool single_same_budget --subset dev_tuning --base-url $URL"
-    echo "                   python scripts/12_analyze.py e6 --split dev   (chỉ để xem; bảng chính chạy sau judge-frozen)"
+    echo "                   python scripts/12_analyze.py e6-precision   (chỉ dev_tuning; bảng e6 held-out chạy sau judge-frozen)"
     echo "Tối 14/12: git commit prompts/ecgjudge prompts/single_judge src/ecgmeta/judges; git tag judge-frozen"
     start_server judges main "$PORT"
     wait "$SERVER_PID"

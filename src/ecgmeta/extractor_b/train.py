@@ -213,7 +213,8 @@ def train_all(records_by_id: dict[int, dict], epochs: int = 4, seed: int = 0) ->
 
 
 def evaluate_fold9(records_by_id: dict[int, dict], pool_ids: set[int]) -> pd.DataFrame:
-    """Report-level F1 of B on fold-9 English reports and on template reports outside the pool."""
+    """Report-level F1 of B on fold-9 English reports and on template reports outside the pool, plus the F1 on
+    the bank sentences (ecgerr/bank.parquet after the manual review) for comparison (bank_sentence_f1)."""
     from ..metrics.label_f1 import set_f1
     from .model import load_extractor_b
 
@@ -236,7 +237,30 @@ def evaluate_fold9(records_by_id: dict[int, dict], pool_ids: set[int]) -> pd.Dat
         preds = b.extract_labels(texts)
         rows.append({"eval": "fold9_template_reports", "n": len(texts),
                      "mean_f1": float(np.mean([set_f1(p, g) for p, g in zip(preds, gold)]))})
+    bank_path = PATHS.ecgerr_dir / "bank.parquet"
+    if bank_path.exists():
+        from ..ecgerr.bank import apply_review
+
+        row = bank_sentence_f1(b, apply_review(pd.read_parquet(bank_path)))
+        if row:
+            rows.append(row)
     out = pd.DataFrame(rows)
     PATHS.tables_dir.mkdir(parents=True, exist_ok=True)
     out.to_csv(PATHS.tables_dir / "extractor_b_fold9.csv", index=False)
     return out
+
+
+def bank_sentence_f1(b, bank: pd.DataFrame) -> dict | None:
+    """F1 of B on the bank sentences, shown next to fold 9 (quyết định 5 / METR-06, thầy duyệt 06/12/2026: the
+    bank comes from folds 1-8, the same sources B was trained on, so a clearly higher F1 than on fold 9 means B
+    has an easier time on the bank part). Gold label of a sentence = its code, 'NEG:'-prefixed when negated."""
+    from ..metrics.label_f1 import set_f1
+
+    if bank is None or bank.empty:
+        return None
+    texts = bank["sentence"].astype(str).tolist()
+    gold = [{f"NEG:{c}" if bool(n) else str(c)} for c, n in zip(bank["code"], bank["negated"])]
+    preds = b.extract_labels(texts)
+    f1s = [set_f1(p, g) for p, g in zip(preds, gold)]
+    return {"eval": "bank_sentences", "n": len(texts), "mean_f1": float(np.mean(f1s)),
+            "exact_match": float(np.mean([p == g for p, g in zip(preds, gold)]))}

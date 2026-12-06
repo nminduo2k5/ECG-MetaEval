@@ -13,7 +13,10 @@ Kết quả: <out>/<YYYYmmdd>_<sha7>/
                                     file, stage, danh sách file trọng số của mỗi mô hình (hf_pin.select_files: chỉ đọc
                                     metadata Hugging Face, không tải) để preflight tính chỗ đĩa
     dataset-metadata.json           (--kaggle-dataset user/ecgmeta-transfer) để `kaggle datasets version -p .`
-Từ chối: working tree bẩn (file đã track khác HEAD), thiếu file đầu vào bắt buộc, đĩa đích còn < 2× dung lượng cần.
+Cây git phải sạch và đã commit: bundle và MANIFEST ghi đúng commit HEAD, nên thay đổi chưa commit sẽ không tới phiên GPU.
+Từ chối: working tree bẩn (file đã track khác HEAD), thiếu file đầu vào bắt buộc (vd. e5 / e9_backbones khi
+outputs/pairs.parquet chưa có báo cáo E9), danh sách tập con chưa commit, đĩa đích còn < 2× dung lượng cần.
+Cảnh báo: e5 / e9_backbones chưa có bản ghi smoke_e5 trên họ GPU của E5; stage held-out thiếu env/lock-*.txt đã commit.
 outputs/pairs.parquet có cặp MIMIC-IV-ECG (ODbL): chỉ tải lên Drive riêng / Kaggle dataset PRIVATE.
 """
 from __future__ import annotations
@@ -140,6 +143,29 @@ def write_tar(dst: Path, files: list[str]) -> None:
     os.replace(tmp, dst)
 
 
+def pack_warnings(stage: S.Stage, env=None, bench_dir=None, repo=None) -> list[str]:
+    """What preflight on the GPU will FAIL (smoke records, METR-09 item 3) or WARN (locks) for this stage, seen from
+    home: the smoke records go in the input tar, so a tar packed before they are synced home is of no use."""
+    out = []
+    if stage.needs_smoke:
+        from ecgmeta.runtime import RefusedCombo, e5_gpu_family
+
+        fam = None
+        try:
+            fam = e5_gpu_family(env=env)
+        except RefusedCombo as e:
+            out.append("; ".join(e.reasons))
+        missing = S.missing_smoke(stage.name, fam, env=env, bench_dir=bench_dir) if fam else {}
+        if missing:
+            out.append(f"chưa có bản ghi smoke thành công trên {fam} cho {' '.join(missing)}: preflight sẽ FAIL. "
+                       f"Chạy stage {S.SMOKE_STAGE} trên {fam}, sync_home.py, rồi đóng gói lại")
+    if S.RULES_TAG in stage.needs_tags:
+        bad = S.uncommitted_locks(stage.name, repo)
+        if bad:
+            out.append(f"lock chưa commit ({', '.join(bad)}): venv sẽ cài không ghim (preflight WARN)")
+    return out
+
+
 def state_files(stage: S.Stage) -> list[str]:
     out = []
     for d in stage.state_dirs:
@@ -178,6 +204,8 @@ def main() -> int:
         if untracked:
             raise SystemExit(f"stage {st}: danh sách tập con phải được commit (đóng băng cùng tag): {untracked}")
         plan[f"inputs_{st}_{sha7}.tar.gz"] = present
+        for w in pack_warnings(S.get_stage(st)):
+            print(f"[cảnh báo] {st}: {w}")
     for st in a.with_state:
         plan[f"state_{st}_{sha7}.tar.gz"] = state_files(S.get_stage(st))
     need = sum(S._abs(r).stat().st_size for files in plan.values() for r in files)

@@ -5,17 +5,20 @@ fabricated findings listed. Measurement deviations are scored AUTOMATICALLY (3 l
 Second annotator: 60 reports (20%) -> Cohen's kappa on the code judgements and on the presence of a fabricated
 finding. Disagreements: annotations/E9_annotation_resolved.csv (adjudicated labels, same columns as the sheet)
 overrides the first annotator for the reports it lists. Weighted real errors per report (RULES.md weights;
-a NORM omission is not counted, judges.aggregate.ignored, RULES.md mục 14.2).
+a NORM omission is not counted, judges.aggregate.ignored, RULES.md mục 14.2). Severity of the annotation labels
+(quyết định 33, thầy duyệt 06/12/2026): sai_muc = significant; sai_vung = significant on an MI code (taxonomy
+code_groups.mi), minor on any other code; bo_sot and bịa keep the taxonomy severity (label_severity).
 Per model: share of reports with >= 1 error and per label, each with a Wilson 95% CI.
 tau_real = Kendall(metric score, weighted errors) with a 95% CI by ECG (more negative = better).
 H8: rank the FINAL_METRICS (no ablations, no single judges, no bertscore_xlmr) by -tau_real (more negative is
-better) and by D_p on ECGErr (pooled held-out ECGs, all types and realizations) -> Kendall between the rankings
-(>= 0.6).
+better) and by D_p on ECGErr (pooled held-out ECGs, all types and realizations; GREEN without the LLM part,
+FAM-EXC-GREEN) -> Kendall between the rankings (>= 0.6).
 H5 (đề cương L300, "ít nhất một cặp mô hình đổi thứ hạng khi đổi backbone"): for every E5 rubric, rank the 3
 models under each backbone (scores read as '<rubric>@<backbone>/run0', the E5 variant naming of
 metrics/runner.py: outputs/raw/<rubric>/<backbone>/run0, E7 real reports of the splits/e9.csv ECGs).
-H5_supported = some rubric has a model pair whose order reverses between two backbones. Swaps between metrics
-at the main backbone are descriptive only."""
+H5_supported = some rubric has a model pair whose order reverses between two backbones; a swap is counted on the
+point estimates, and swap_boot_share reports the share of ECG bootstrap replicates that keep it (quyết định 18).
+Swaps between metrics at the main backbone are descriptive only."""
 from __future__ import annotations
 
 import itertools
@@ -24,13 +27,14 @@ import json
 import numpy as np
 import pandas as pd
 
-from ..config import PATHS, experiments, models, severity_weight, thresholds
+from ..config import PATHS, experiments, models, severity_weight, taxonomy, thresholds
 from ..data.structured import load_records
 from ..ecgerr import measure_regex
 from ..judges.aggregate import ignored, measurement_errors, severity_of
 from ..metrics.all_metrics import FINAL_METRICS, LLM_JUDGE_RUBRICS_E5
 from ..stats.core import cohen_kappa, dp_ci, kendall_tau_b, wilson
-from .common import _pairs_cached, available_metrics, base_metric, display, metric_scores, save_table, tau_ci, triple_scores
+from .common import (_pairs_cached, available_metrics, base_metric, display, drop_excluded, metric_scores, save_table,
+                     tau_ci, triple_scores)
 
 LABELS = {"dung": None, "bo_sot": "omission", "sai_vung": "mi_location", "sai_muc": "avb_grade"}
 SHEET_FIXED = ["report_id", "mo_hinh", "ecg_id", "danh_sach_ma_goc", "van_ban_bao_cao"]
@@ -71,6 +75,19 @@ def make_sheets() -> tuple[pd.DataFrame, pd.DataFrame]:
     return sheet, second
 
 
+# ---------------------------------------------------------------- label severity (quyết định 33)
+def label_severity(label: str, code: str) -> str | None:
+    """Severity of one annotation label, or None = taxonomy severity of the mapped type (judges.aggregate).
+    sai_muc: significant (the label covers any family of codes, not only AV block); sai_vung: significant on an MI
+    code, minor on any other code."""
+    if label == "sai_muc":
+        return "significant"
+    if label == "sai_vung":
+        mi = {str(c).upper() for c in taxonomy()["code_groups"]["mi"]}
+        return "significant" if str(code).strip().upper() in mi else "minor"
+    return None
+
+
 # ---------------------------------------------------------------- parsing annotations
 def parse_codes_cell(cell: str) -> dict[str, str]:
     out = {}
@@ -88,7 +105,11 @@ def report_errors(row: pd.Series, records: dict, rep_text: str) -> list[dict]:
     for code, lab in parse_codes_cell(row[codes_col]).items():
         et = LABELS.get(lab)
         if et:
-            errs.append({"type": et, "code": code})
+            e = {"type": et, "code": code, "label": lab}
+            sev = label_severity(lab, code)
+            if sev:
+                e["severity"] = sev
+            errs.append(e)
     fab = [x.strip() for x in str(row[fab_col] or "").split(";") if x.strip() and x.strip().lower() != "nan"]
     errs += [{"type": "fabrication", "code": f} for f in fab]
     # automatic measurement errors vs PTB-XL+ (3 levels)
@@ -105,7 +126,8 @@ def counted_errors(errs: list[dict]) -> list[dict]:
 
 
 def weighted_errors(errs: list[dict]) -> float:
-    return float(sum(severity_weight(severity_of(e)) for e in counted_errors(errs)))
+    """Sum of severity weights; an error that carries its own severity (label_severity) uses it."""
+    return float(sum(severity_weight(e.get("severity") or severity_of(e)) for e in counted_errors(errs)))
 
 
 def _col(df: pd.DataFrame, prefix: str) -> str:
@@ -198,6 +220,25 @@ def swapped_pairs(a: dict[str, float], b: dict[str, float]) -> list[tuple[str, s
     return out
 
 
+def swap_boot_share(xa: pd.DataFrame, xb: pd.DataFrame, m1: str, m2: str, n: int | None = None,
+                    seed: int | None = None) -> float:
+    """Share of ECG bootstrap replicates in which models m1 and m2 are ranked in opposite order under the two
+    backbones (xa, xb: ecg_id, model, score on the same reports). Ties are not swaps."""
+    cfg = thresholds()["decision"]
+    n = int(cfg["bootstrap_n"]) if n is None else n
+    seed = int(cfg["bootstrap_seed"]) if seed is None else seed
+    pa = xa[xa["model"].isin([m1, m2])].pivot_table(index="ecg_id", columns="model", values="score", aggfunc="mean")
+    pb = xb[xb["model"].isin([m1, m2])].pivot_table(index="ecg_id", columns="model", values="score", aggfunc="mean")
+    ecgs = sorted(set(pa.dropna().index) & set(pb.dropna().index))
+    if not ecgs or not {m1, m2} <= set(pa.columns) or not {m1, m2} <= set(pb.columns):
+        return float("nan")
+    da = (pa.loc[ecgs, m1] - pa.loc[ecgs, m2]).to_numpy(float)
+    db = (pb.loc[ecgs, m1] - pb.loc[ecgs, m2]).to_numpy(float)
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(ecgs), size=(n, len(ecgs)))
+    return float(np.mean(np.sign(da[idx].mean(axis=1)) * np.sign(db[idx].mean(axis=1)) < 0))
+
+
 def ranking_text(means: dict[str, float]) -> str:
     return " > ".join(sorted(means, key=lambda k: -means[k]))
 
@@ -243,15 +284,16 @@ def backbone_rankings(rubrics: list[str] | None = None, backbones: list[str] | N
             keys = set(scored[b1]["pair_key"]) & set(scored[b2]["pair_key"])
             full = pairs.assign(_ok=pairs["pair_key"].isin(keys)).groupby("ecg_id")["_ok"].all()
             both = set(pairs.loc[pairs["ecg_id"].isin(full[full].index), "pair_key"])
-            ma = model_means(scored[b1][scored[b1]["pair_key"].isin(both)])
-            mb = model_means(scored[b2][scored[b2]["pair_key"].isin(both)])
+            xa = scored[b1][scored[b1]["pair_key"].isin(both)]
+            xb = scored[b2][scored[b2]["pair_key"].isin(both)]
+            ma, mb = model_means(xa), model_means(xb)
             for m1, m2 in swapped_pairs(ma, mb):
                 swap_rows.append({"rubric": display(rb), "backbone_a": b1, "backbone_b": b2, "model_1": m1, "model_2": m2,
                                   "diff_a": ma[m1] - ma[m2], "diff_b": mb[m1] - mb[m2], "n_common": len(both),
-                                  "n_ecg_common": int(full.sum())})
+                                  "n_ecg_common": int(full.sum()), "swap_boot_share": swap_boot_share(xa, xb, m1, m2)})
     return (pd.DataFrame(rank_rows),
             pd.DataFrame(swap_rows, columns=["rubric", "backbone_a", "backbone_b", "model_1", "model_2", "diff_a",
-                                             "diff_b", "n_common", "n_ecg_common"]))
+                                             "diff_b", "n_common", "n_ecg_common", "swap_boot_share"]))
 
 
 def h5_summary(rank_bb: pd.DataFrame, swaps_bb: pd.DataFrame) -> dict:
@@ -301,7 +343,7 @@ def run(metrics: list[str] | None = None) -> dict:
             x = d.merge(sc, on="pair_key", how="left")
             ok = x.dropna(subset=["score", "weighted_errors"])
             r = tau_ci(ok["score"], ok["weighted_errors"], ok["ecg_id"])
-            ts = triple_scores(m)
+            ts = drop_excluded(triple_scores(m), m)       # GREEN without the LLM part (FAM-EXC-GREEN)
             dp = dp_ci(ts[ts["split"] == "heldout"])["dp"]
             tau_rows.append({"metric": display(m), "tau_real": r["tau"], "lo": r["lo"], "hi": r["hi"], "p": r["p"],
                              "dp_ecgerr": dp, "n": int(len(ok))})

@@ -4,7 +4,9 @@ not decrease.
 
 Every index has a 95% CI from 1.000 resamples of source ECGs (đề cương 7.3, Table 18): tau-b through
 common.tau_ci, the monotonicity violation rate through a ratio bootstrap by ECG. tau-b is also reported
-per realization (bảng T4: template and bank apart); E3_tau keeps the pooled row with realization 'all'."""
+per realization (bảng T4: template and bank apart); E3_tau keeps the pooled row with realization 'all'.
+The pooled row leaves out the cells excluded from conclusions (GREEN on the LLM part, FAM-EXC-GREEN, thầy duyệt
+06/12/2026); H2 is decided on the lower 95% bound 'lo' of that row (decision.h2_decide_on = ci_lo)."""
 from __future__ import annotations
 
 import numpy as np
@@ -12,8 +14,8 @@ import pandas as pd
 
 from ..config import PATHS
 from ..stats.core import monotonicity_violation, ratio_bootstrap
-from .common import (_pairs_cached, alt_severity, available_metrics, display, metric_scores, save_table, severity_rank,
-                     tau_ci, triple_scores)
+from .common import (EXCLUDED_NOTE, _pairs_cached, alt_severity, available_metrics, display, drop_excluded,
+                     excluded_from_conclusions, metric_scores, save_table, severity_rank, tau_ci, triple_scores)
 
 REALIZATIONS = ("template", "bank", "llm")
 
@@ -54,11 +56,16 @@ def run(metrics: list[str] | None = None, split: str = "heldout") -> dict:
         ev = ts[(ts["split"] == split) & ts["severity"].isin(["minor", "significant", "critical"])].dropna(subset=["s_pos", "s_neg"])
         if ev.empty:
             continue
-        tau_rows.append({"metric": display(m), "realization": "all", **tau_row(ev)})
+        ev_c = drop_excluded(ev, m)
+        if len(ev_c) >= 3:
+            tau_rows.append({"metric": display(m), "realization": "all", **tau_row(ev_c),
+                             "note": EXCLUDED_NOTE if len(ev_c) < len(ev) else ""})
         for real in REALIZATIONS:
             sub = ev[ev["realization"] == real] if "realization" in ev else ev.iloc[0:0]
             if len(sub) >= 3:
-                tau_real_rows.append({"metric": display(m), "realization": real, **tau_row(sub)})
+                excl = excluded_from_conclusions(m, real)
+                tau_real_rows.append({"metric": display(m), "realization": real, **tau_row(sub),
+                                      "excluded_from_conclusions": excl, "note": EXCLUDED_NOTE if excl else ""})
         drop = (ev["s_pos"] - ev["s_neg"]).to_numpy()
         drops.append(pd.DataFrame({"metric": display(m), "severity": ev["severity"].to_numpy(),
                                    "realization": ev["realization"].to_numpy() if "realization" in ev else None,

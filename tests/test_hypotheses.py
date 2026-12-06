@@ -191,7 +191,7 @@ def test_h7a_by_type_and_precision(cfg):
 def _vcells(text_dp: float, label_ok: bool) -> pd.DataFrame:
     d = config.thresholds()["decision"]
     rows = []
-    for real in ("template", "bank"):
+    for real in ("template", "bank", "llm"):     # llm = second check of the bank-at-site types (quyết định 24)
         for m in d["text_metrics"]:
             for et in d["h1_diagnostic_types"] + d["h1_measurement_types"]:
                 rows.append({"metric": m, "realization": real, "error_type": et, "dp": text_dp, "lo": text_dp - 0.1,
@@ -214,7 +214,8 @@ def test_h1_verdict():
     assert results.near_chance(0.56, 0.49, 0.62) and results.near_chance(0.54) and not results.near_chance(0.6, 0.52, 0.7)
 
 
-def test_h2_verdict():
+def test_h2_verdict(cfg):
+    cfg(h2_decide_on="point")
     tau = pd.DataFrame({"metric": ["bleu4", "rougeL", "struct_rule", "ecgjudge", "ecgjudge_minus_a2"],
                         "tau_b": [0.2, 0.3, 0.8, 0.7, 0.9]})
     assert results.h2_verdict(tau).startswith("ủng hộ")                # ablation is not in the RQ2 metric set

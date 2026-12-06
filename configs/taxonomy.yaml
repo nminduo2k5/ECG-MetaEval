@@ -5,12 +5,14 @@
 #   severity (Mức nghiêm trọng) và split (Tập).
 #   - Đề cương ghi: "Draft chưa xếp ba loại (bỏ sót, mức độ chắc chắn, sai nhịp tim) vào dev hay held-out.
 #     Cách xếp ở cột cuối là đề xuất của bản này và cần chốt trước mốc cố định quy tắc."
-#     Ba loại đó ghi split_source "... đề cương đề xuất, cần thầy chốt".
+#     Ba loại đó ghi split_source "... đề cương đề xuất; thầy duyệt 06/12/2026" (bỏ sót → dev, mức độ chắc chắn →
+#     held-out, sai nhịp tim → dev, như cột Tập).
 #   - Lỗi số đo: đề cương ghi "Theo ba mức" -> severity: by_level; mức theo L0/L1/L2 (Bảng 14) nằm trong
 #     thresholds.yaml (level_severity).
 # Do code đề xuất (đề cương không nêu giá trị):
 #   - severity_alt: thứ tự mức nghiêm trọng thay thế cho phân tích độ nhạy của E3. Đề cương mục 6.1 chỉ ghi
-#     "Một thứ tự mức nghiêm trọng thay thế được dùng làm phân tích độ nhạy". Cần thầy duyệt (RULES.md mục 3).
+#     "Một thứ tự mức nghiêm trọng thay thế được dùng làm phân tích độ nhạy". Giữ như đang có (thầy duyệt 06/12/2026;
+#     RULES.md mục 3).
 #   - family, fields và mục transforms bên dưới (cặp thay thế cụ thể).
 # scripts/04_freeze_rules.py từ chối đóng băng nếu còn split_source: TODO.
 #
@@ -28,7 +30,7 @@ error_types:
     severity: critical
     severity_alt: significant
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
   bbb_swap:
     group_vi: Dẫn truyền
     name_vi: Sai block nhánh
@@ -40,7 +42,7 @@ error_types:
     severity: significant
     severity_alt: significant
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
   avb_grade:
     group_vi: Dẫn truyền
     name_vi: Sai mức block nhĩ thất
@@ -52,7 +54,7 @@ error_types:
     severity: critical
     severity_alt: critical
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
   mi_location:
     group_vi: Thiếu máu, nhồi máu
     name_vi: Sai vùng
@@ -64,7 +66,7 @@ error_types:
     severity: significant
     severity_alt: minor
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
   omission:
     group_vi: Thiếu máu, nhồi máu
     name_vi: Bỏ sót
@@ -72,11 +74,11 @@ error_types:
     example: 'Bỏ IMI'
     family: diagnostic
     split: dev
-    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất, cần thầy chốt)"
+    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất; thầy duyệt 06/12/2026)"
     severity: critical
     severity_alt: significant
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
   fabrication:
     group_vi: Chung
     name_vi: Bịa
@@ -88,7 +90,7 @@ error_types:
     severity: significant
     severity_alt: critical
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
   negation:
     group_vi: Chung
     name_vi: Phủ định
@@ -100,7 +102,7 @@ error_types:
     severity: critical
     severity_alt: critical
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
   certainty:
     group_vi: Chung
     name_vi: Mức độ chắc chắn
@@ -108,11 +110,11 @@ error_types:
     example: '"chắc chắn" → "có thể"'
     family: diagnostic
     split: heldout
-    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất, cần thầy chốt)"
+    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất; thầy duyệt 06/12/2026)"
     severity: minor
     severity_alt: minor
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
   interval:
     group_vi: Số đo
     name_vi: Sai khoảng QRS, PR
@@ -160,7 +162,7 @@ error_types:
     family: measurement
     fields: [HR]
     split: dev
-    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất, cần thầy chốt)"
+    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất; thầy duyệt 06/12/2026)"
     severity: by_level
     severity_alt: by_level
     severity_source: "đề cương 6.1, Bảng 13 (theo ba mức, Bảng 14)"
@@ -176,7 +178,7 @@ error_types:
     severity: significant
     severity_alt: minor
     severity_source: "đề cương 6.1, Bảng 13"
-    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+    severity_alt_source: "đề xuất của code (thầy duyệt 06/12/2026)"
 
 # Cặp thay thế cho từng phép biến đổi chẩn đoán (mục 5.2).
 transforms:
@@ -198,8 +200,8 @@ transforms:
     # primary_codes (errors.omission_pool). Bộ ba từ mã phụ ghi omission_tier = secondary và code_group của mã
     # bị xóa trong error_detail, và được báo riêng (RULES.md mục 14).
     secondary_codes: [LVH, RVH, CLBBB, CRBBB, 1AVB, LAFB, AFIB]
-    # null = mã phụ giữ mức nghiêm trọng của loại (critical); đặt critical/significant/minor để gán mức riêng.
-    secondary_severity: null
+    # Bộ ba từ mã phụ có mức significant (quyết định 29, thầy duyệt 06/12/2026). null = giữ mức của loại (critical).
+    secondary_severity: significant
   fabrication:
     candidates: [LVH, CLBBB, AMI, IMI, AFIB, RVH, 1AVB]   # never_add_with trong consistency.yaml
   negation:

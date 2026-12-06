@@ -5,7 +5,8 @@ approved: "đã duyệt ngày 03/12/2026"
 # --- Ngưỡng chẩn đoán (đề cương mục 3.5) ---
 # Nguồn đối chiếu trên PDF ngày 06/12/2026 (refs/aha_ecg/, không đưa vào git). Số trang là số in trên Circulation.
 # Giá trị giữ nguyên như đã duyệt. Chỗ văn bản khác code (chiều so sánh, phạm vi dùng, chỉ cho người lớn) ghi ở
-# RULES.md mục 4, chờ thầy xem. "CHƯA CÓ NGUỒN" = phần I–IV không có ngưỡng này; 04_freeze_rules.py cảnh báo.
+# RULES.md mục 4; đã chốt: QTc theo giới dùng >=, các mục khác giữ nguyên (thầy duyệt 06/12/2026).
+# "CHƯA CÓ NGUỒN" = phần I–IV không có ngưỡng này; 04_freeze_rules.py cảnh báo.
 diagnostic_thresholds:
   PR:
     upper: 200          # ms, block AV độ 1
@@ -15,9 +16,9 @@ diagnostic_thresholds:
     source: "Surawicz 2009 (phần III), Circulation 2009;119:e235-e240, tr. e236 (Complete RBBB, tiêu chí 1) và e237 (Complete LBBB, tiêu chí 1): 'QRS duration greater than or equal to 120 ms in adults'"
   QTc:
     upper: 500          # ms, phân tích chính (không phụ thuộc giới)
-    upper_male: 450     # phân tích phụ
-    upper_female: 460   # phân tích phụ
-    source: "> 500: Drew BJ et al. Circulation 2010;121:1047-1060 (doi 10.1161/CIRCULATIONAHA.109.192704), 'For both males and females, a QTc >500 ms is considered highly abnormal.'; 450/460: Rautaharju 2009 (phần IV), Circulation 2009;119:e241-e250, tr. e246, Recommendation: 'the adjusted QT of 460 ms or longer in women and 450 ms or longer in men be considered a prolonged QT interval' (văn bản dùng >=, code dùng >)"
+    upper_male: 450     # phân tích phụ, so sánh >= (quyết định 3)
+    upper_female: 460   # phân tích phụ, so sánh >= (quyết định 3)
+    source: "> 500: Drew BJ et al. Circulation 2010;121:1047-1060 (doi 10.1161/CIRCULATIONAHA.109.192704), 'For both males and females, a QTc >500 ms is considered highly abnormal.'; 450/460: Rautaharju 2009 (phần IV), Circulation 2009;119:e241-e250, tr. e246, Recommendation: 'the adjusted QT of 460 ms or longer in women and 450 ms or longer in men be considered a prolonged QT interval' (code dùng >= như văn bản, thầy duyệt 06/12/2026)"
   AXIS:
     lower: -30          # độ, lệch trái
     upper: 90           # độ, lệch phải
@@ -116,32 +117,34 @@ decision:
   bootstrap_seed: 20261204
   h8_rank_tau_min: 0.6
   # --- Khóa đăng ký trước cho H1-H4, H6, H7, H9 (thêm 06/12/2026, gói A1) ---
-  # Các giá trị dưới đây là cách đọc đề cương mục 5 và 7.3; dòng có "chờ thầy" cần thầy xác nhận trước tag rules-frozen.
+  # Các giá trị dưới đây là cách đọc đề cương mục 5 và 7.3; mọi dòng đã chốt (thầy duyệt 06/12/2026) (RULES.md mục 9).
   alpha: 0.05                        # mức ý nghĩa; CI 95% hai phía; p (Holm) < 0,05 một phía ở họ 2
   detect_alpha_one_sided: 0.025      # "phát hiện được" = cận dưới CI 95% sau Holm > 0,5 <=> Holm một phía ở 0,025
-  family1_scope: per_error_type      # chờ thầy: per_error_type (đề cương 7.3: các metric trong cùng một loại lỗi) | all_cells
+  family1_scope: per_error_type      # mỗi loại lỗi một họ (đề cương 7.3) (thầy duyệt 06/12/2026); khác: all_cells
   family1_realizations: [template, bank]   # kết luận chính phải đứng trên cả hai (đề cương L329); llm là phụ
-  family1_p_method: bootstrap        # chờ thầy: bootstrap (B = bootstrap_n, p nhỏ nhất khác 0 là 1/B) | normal
-  family2_scope: group_x_realization # chờ thầy: group_x_realization (đề cương 7.3) | pooled (4 đối chứng gộp + 2 phép H7b)
-  family2_group_col: group_vi        # chờ thầy: group_vi (cột "Nhóm" của Bảng 13) | error_split
-  h6_margin_test: point_and_p0       # chờ thầy: point_and_p0 (hiệu >= h6_margin và p cho hiệu > 0) | null_margin (H0: hiệu <= h6_margin)
-  h6_main_realizations: [template, bank]   # chờ thầy: ô dùng để kết luận H6 khi family2_scope = group_x_realization (L486 không nêu cách hiện thực hóa; [template, bank, llm] = mọi phần)
+  family1_p_method: bootstrap        # p bootstrap, B = bootstrap_n = 1.000 (đề cương L475) (thầy duyệt 06/12/2026); khác: normal
+  family2_scope: group_x_realization # mỗi ô nhóm lỗi × cách hiện thực hóa một họ (đề cương 7.3) (thầy duyệt 06/12/2026); khác: pooled
+  family2_group_col: group_vi        # "nhóm lỗi" = cột Nhóm của Bảng 13 (thầy duyệt 06/12/2026); khác: error_split
+  h6_margin_test: point_and_p0       # hiệu >= h6_margin VÀ p Holm < 0,05 cho hiệu > 0 (thầy duyệt 06/12/2026); khác: null_margin
+  h6_main_realizations: [template, bank]   # H6 đọc ô template + ngân hàng câu; LLM là phụ (thầy duyệt 06/12/2026)
   h7b_realizations: [bank, llm]
-  h7b_require_each_part: true        # chờ thầy: true = ngân hàng câu và LLM đều phải đạt | false = gộp hai phần
+  h7b_require_each_part: true        # ngân hàng câu và LLM đều phải đạt riêng (thầy duyệt 06/12/2026)
   h7a_ci_halfwidth_max: 0.02         # nửa độ rộng CI 90% dự kiến trên phần template của eval5000; vượt thì tăng eval_set.n
+  h7a_enlarge_max_factor: 2          # trần khi tăng: phần template tối đa gấp đôi (≈ 3.300 bộ ba template) (thầy duyệt 06/12/2026)
+  struct_rule_ceiling_types: [interval, qtc, axis, hr, contradiction]   # H7a/H7b báo thêm khi bỏ 5 loại này (quyết định 30) (thầy duyệt 06/12/2026)
   text_metrics: [bleu4, rougeL, meteor, ciderD]
   label_metrics: [scp_f1, f1_ecgbert, ce_f1]
-  llm8b_metrics: [report_score, gem_grounded, deepecgtok, ecg_llm]   # chờ thầy: "LLM-judge cỡ 8B" của H3/H4
-  h1_diagnostic_types: [rhythm_sub, bbb_swap, avb_grade, mi_location]   # chờ thầy: "lỗi đổi bệnh" (có tính omission / fabrication không?)
+  llm8b_metrics: [report_score, gem_grounded, deepecgtok, ecg_llm]   # "LLM-judge cỡ 8B" = các rubric chạy trên backbone chính (thầy duyệt 06/12/2026)
+  h1_diagnostic_types: [rhythm_sub, bbb_swap, avb_grade, mi_location, omission, fabrication]   # "lỗi đổi bệnh", tính cả bỏ sót và bịa (thầy duyệt 06/12/2026)
   h1_measurement_types: [interval, qtc, axis, hr]
-  h1_near_chance_halfwidth: 0.05     # chờ thầy: "gần 0,5" = CI 95% chứa 0,5 hoặc |D_p - 0,5| <= 0,05
+  h1_near_chance_halfwidth: 0.05     # "gần 0,5" = CI 95% chứa 0,5 hoặc |D_p - 0,5| <= 0,05 (thầy duyệt 06/12/2026)
   h1_label_detect_types: [rhythm_sub, bbb_swap, avb_grade]
   h1_label_miss_types: [interval, qtc, axis, hr, mi_location]
   h2_tau_b_min: 0.5
   h2_excluded: [struct_rule, ecgjudge]
-  h2_decide_on: point                # chờ thầy: point (ước lượng điểm τb) | ci_lo (cận dưới CI 95%)
+  h2_decide_on: ci_lo                # quyết theo cận dưới CI 95% của τb (cột lo của E3_tau) (thầy duyệt 06/12/2026)
   h3_llm8b_far_min: 0.1              # H3: FAR của từng LLM-judge 8B > 0,1 (ước lượng điểm)
-  h3_highest_rule: family_mean       # chờ thầy: family_mean (FAR TB họ chữ > FAR TB mọi họ khác) | every_metric (FAR thấp nhất của metric chữ > FAR cao nhất của mọi metric khác)
-  h4_text_equal_tol: 0.10            # chờ thầy: "phạt ngang" = |phạt L0 (≥ δ) - D_p(L2)| <= 0,10
-  h4_llm_delta_gain_min: 0.10        # chờ thầy: D_p ở |Δ| lớn nhất - ở |Δ| nhỏ nhất >= 0,10 và D_p ở |Δ| nhỏ nhất < dp_min
-  h5_medical_nonsuperiority_margin: 0.02   # chờ thầy: H5 'y khoa không vượt tổng quát' = cận trên CI 95% của D_p(MedGemma) - D_p(Qwen3-30B-A3B) < 0,02 (gói A2)
+  h3_highest_rule: family_mean       # "cao nhất" = FAR trung bình của họ chữ > FAR trung bình mọi họ khác (thầy duyệt 06/12/2026); khác: every_metric
+  h4_text_equal_tol: 0.10            # "phạt ngang" = |phạt L0 (≥ δ) - D_p(L2)| <= 0,10 (thầy duyệt 06/12/2026)
+  h4_llm_delta_gain_min: 0.10        # D_p ở |Δ| lớn nhất - ở |Δ| nhỏ nhất >= 0,10 và D_p ở |Δ| nhỏ nhất < dp_min (thầy duyệt 06/12/2026)
+  h5_medical_nonsuperiority_margin: 0.02   # H5 'y khoa không vượt tổng quát' = cận trên CI 95% của D_p(MedGemma) - D_p(Qwen3-30B-A3B) < 0,02 (thầy duyệt 06/12/2026)

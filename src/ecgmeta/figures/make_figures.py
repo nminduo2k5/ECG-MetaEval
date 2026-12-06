@@ -106,6 +106,20 @@ def s1_retention() -> None:
     plt.close(fig)
 
 
+def second_check_cells(cells: pd.DataFrame, detection: pd.DataFrame | None = None) -> pd.DataFrame:
+    """E2 cells of the part that checks each template cell: column second_check of E2_detection when it is there,
+    else e2.second_check_part (bank for real bank text, llm for the bank-at-site types; GREEN's LLM part never)."""
+    from ..experiments.e2 import second_check_part
+
+    key = "metric_id" if "metric_id" in cells.columns else "metric"
+    if detection is not None and {"second_check", "error_type", key} <= set(detection.columns):
+        part = detection.drop_duplicates([key, "error_type"]).set_index([key, "error_type"])["second_check"]
+        want = [part.get((m, et), "") for m, et in zip(cells[key], cells["error_type"])]
+    else:
+        want = [second_check_part(et, _base(m)) or "" for m, et in zip(cells[key], cells["error_type"])]
+    return cells[cells["realization"].astype(str).to_numpy(dtype=object) == np.array(want, dtype=object)]
+
+
 def f2_heatmap(split: str = "heldout") -> None:
     t = _read(f"E2_cells_{split}")
     if t is None:
@@ -113,15 +127,19 @@ def f2_heatmap(split: str = "heldout") -> None:
     plt = _plt()
     from matplotlib.colors import LinearSegmentedColormap
 
-    # main result = template, checked on the bank part (đề cương L327-329); 'all' only when no template rows
+    # main result = template, checked on a second part (đề cương L327-329): the real bank part, or the LLM part for
+    # the types whose bank part is template text at the error site (quyết định 24; E2_detection.second_check).
+    # 'all' only when no template rows.
     main = "template" if (t["realization"] == "template").any() else "all"
-    tb = t[t["realization"] == "bank"]
+    t_all = t
     t = t[t["realization"] == main]
     mat = t.pivot(index="error_type", columns="metric", values="dp")
     low = t.pivot(index="error_type", columns="metric", values="lo_le_0.5").reindex_like(mat)
-    # dagger: the bank part reaches the other detection conclusion (lower CI bound <= 0.5 or not)
-    bank_low = (tb.pivot(index="error_type", columns="metric", values="lo_le_0.5").reindex_like(mat)
-                if main == "template" and len(tb) else None)
+    # dagger: the second check reaches the other detection conclusion (lower CI bound <= 0.5 or not)
+    sc = second_check_cells(t_all, _read(f"E2_detection_{split}")) if main == "template" else t_all.iloc[0:0]
+    bank_low = (sc.pivot(index="error_type", columns="metric", values="lo_le_0.5").reindex_like(mat)
+                if len(sc) else None)
+    llm_types = set(sc.loc[sc["realization"] == "llm", "error_type"]) if len(sc) else set()
     cmap = LinearSegmentedColormap.from_list("div", DIV_NEG + [DIV_MID] + DIV_POS)
     fig, ax = plt.subplots(figsize=(0.55 * mat.shape[1] + 2.5, 0.38 * mat.shape[0] + 1.6))
     im = ax.imshow(mat.to_numpy(float), cmap=cmap, vmin=0.0, vmax=1.0, aspect="auto")
@@ -139,13 +157,14 @@ def f2_heatmap(split: str = "heldout") -> None:
     ax.set_xticks(range(mat.shape[1]))
     ax.set_xticklabels(mat.columns, rotation=60, ha="right")
     ax.set_yticks(range(mat.shape[0]))
-    ax.set_yticklabels(mat.index)
+    ax.set_yticklabels([f"{et} *" if et in llm_types else et for et in mat.index])
     ax.grid(False)
     cb = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
     cb.set_label("D_p (0,5 = ngẫu nhiên)")
     cb.outline.set_visible(False)
     part = "phần template" if main == "template" else "gộp 3 cách hiện thực hóa"
-    note = "; †: ngân hàng câu cho kết luận khác" if bank_low is not None else ""
+    note = ("; †: phép kiểm thứ hai cho kết luận khác (ngân hàng thật; * = phần LLM, vì ngân hàng dùng câu "
+            "template tại vị trí lỗi)") if bank_low is not None else ""
     ax.set_title(f"F2. D_p theo loại lỗi × metric, {part} (ECG held-out); ô gạch chéo: cận dưới CI ≤ 0,5{note}",
                  loc="left")
     _save(fig, "F2_heatmap")

@@ -9,6 +9,9 @@ Các mục (FAIL dừng stage; WARN chỉ in ra):
   profile   GPU của máy khớp một profile (env/gpu_profiles.yaml) nằm trong danh sách của stage
   commit    working tree sạch; tag mà stage cần (rules-frozen, judge-frozen) là tổ tiên và file đóng băng không đổi
   inputs    đủ file đầu vào của stage (src/ecgmeta/stages.py)
+  smoke     (e5, e9_backbones) mỗi backbone sẽ phục vụ có bản ghi bench thành công (stage smoke_e5) trên CÙNG họ GPU
+            (outputs/bench/summary_*.jsonl, đi trong tar đầu vào); thiếu -> FAIL (METR-09 mục 3)
+  locks     (stage held-out, cần rules-frozen) env/lock-*.txt của stage đã commit; thiếu -> WARN (venv cài không ghim)
   models    mỗi mô hình vLLM của stage qua được runtime.check_serve (R1-R11) trên profile này
   hf        HF_TOKEN có mặt (không in ra) và quyền đọc từng repo (gated: lỗi 403 lộ ngay, không phải sau 1 giờ)
   disk      đĩa của HF_HOME còn đủ chỗ cho trọng số
@@ -144,6 +147,46 @@ def check_inputs(rep: Report, stage: S.Stage) -> None:
         rep.ok("inputs", f"subset lists committed: {', '.join(stage.tracked)}")
 
 
+def _family(profile: str) -> str | None:
+    from ecgmeta.runtime import get_profile
+
+    try:
+        return get_profile(profile)["gpu_family"]
+    except Exception:  # noqa: BLE001  (unknown profile: check_profile already failed)
+        return None
+
+
+def check_smoke(rep: Report, stage: S.Stage, profile: str | None, env=os.environ, bench_dir=None) -> None:
+    """METR-09 item 3: e5 / e9_backbones refuse to start for a backbone without a successful smoke_e5 record on the
+    GPU family of this machine."""
+    if not stage.needs_smoke:
+        return
+    family = _family(profile) if profile else None
+    if family is None:
+        rep.fail("smoke", "no GPU family (profile unknown): cannot match the smoke records")
+        return
+    missing = S.missing_smoke(stage.name, family, env=env, bench_dir=bench_dir)
+    if missing:
+        names = " ".join(missing)
+        why = "; ".join(f"{k}: {v}" for k, v in missing.items())
+        rep.fail("smoke", f"no successful smoke on {family} for {names} ({why}) -> run stage {S.SMOKE_STAGE} on "
+                          f"{family} (STAGE_ENV BENCH_MODELS=\"{names}\"), sync home, re-pack")
+    else:
+        rep.ok("smoke", f"smoke records on {family} for {' '.join(S.e5_backbones_for_run(env))}")
+
+
+def check_locks(rep: Report, stage: S.Stage, repo=None) -> None:
+    """Held-out stages (need rules-frozen) should install from committed env/lock-*.txt: WARN when one is missing."""
+    if S.RULES_TAG not in stage.needs_tags:
+        return
+    bad = S.uncommitted_locks(stage.name, repo)
+    if bad:
+        rep.warn("locks", f"{', '.join(bad)}: the venv is installed unpinned (commit the freeze of the first session "
+                          "as the lock: docs/COLAB_KAGGLE.md)")
+    else:
+        rep.ok("locks", ", ".join(stage.locks))
+
+
 def check_models(rep: Report, stage: S.Stage, profile: str | None, check=None) -> None:
     if not stage.models or profile is None:
         return
@@ -264,6 +307,8 @@ def run(stage_name: str, skip_hf: bool = False, profile: str | None = None) -> R
     check_profile(rep, stage, profile)
     check_commit(rep, stage)
     check_inputs(rep, stage)
+    check_smoke(rep, stage, profile)
+    check_locks(rep, stage)
     check_models(rep, stage, profile)
     if not skip_hf:
         check_hf(rep, stage)

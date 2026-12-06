@@ -10,12 +10,15 @@
   held-out cells of the main parts (template, bank). family2_scope = pooled: one family of the 4 pooled
   held-out comparisons plus the two H7b comparisons.
 * H7a: TOST, ECGJudge vs Struct-Rule on the TEMPLATE part, margin ±0.02 (90% CI); per-type diffs descriptive.
-  h7a_precision / precision_check: projected 90% CI half-width from dev_tuning (pilot rule, đề cương L482).
+  h7a_precision / precision_check: projected 90% CI half-width from dev_tuning (pilot rule, đề cương L482). The
+  template part may grow to at most decision.h7a_enlarge_max_factor (2) times its eval5000 size (quyết định 14,
+  thầy duyệt 06/12/2026).
 * H7b (đề cương L487): as H6, vs Struct-Rule, on the bank and LLM parts (held-out ECGs and types), same margin,
   same family 2.
   Caveat (METR-05): Struct-Rule shares the measurement regex and contradictions() with checker A and the
   generator, so it sits near its ceiling on interval/qtc/axis/hr and contradiction in EVERY realization, not only
-  on the template part. Read H7a/H7b on those five types as a ceiling (RULES.md mục 14, chờ thầy).
+  on the template part. Read H7a/H7b on those five types as a ceiling (quyết định 30, thầy duyệt 06/12/2026);
+  E6_H7_sensitivity reports H7a and H7b again without them (decision.struct_rule_ceiling_types).
 * ablations (minus agent 2..6); cost: calls, tokens, seconds per report. Heart rate is compared by Python after
   agent 3, so hr errors belong to agent 3 in the ablation (METR-12, RULES.md mục 14 quyết định 7); E6_T5 carries
   this in its `note` column and E6_ablation_note holds the note under the ablation table.
@@ -252,25 +255,37 @@ def _template_target_n() -> int:
     return int(math.ceil(int(experiments()["eval_set"]["n"]) / len(PARTS)))
 
 
-def h7a_precision(judge: pd.DataFrame, sr: pd.DataFrame, n_target: int | None = None, limit: float | None = None) -> dict:
+def h7a_precision(judge: pd.DataFrame, sr: pd.DataFrame, n_target: int | None = None, limit: float | None = None,
+                  max_factor: float | None = None) -> dict:
     """Pilot rule (đề cương L482): 90% CI half-width of D_p(ECGJudge) - D_p(Struct-Rule) on the template part of
     the given (dev_tuning) rows, projected to n_target template triples with SE ~ 1/sqrt(n). If it exceeds
-    `limit` (h7a_ci_halfwidth_max), eval_set.n must grow to eval_n_needed before the judge-frozen tag."""
+    `limit` (h7a_ci_halfwidth_max), eval_set.n must grow to eval_n_needed before the judge-frozen tag.
+    Cap (quyết định 14): the template part grows to at most max_factor (h7a_enlarge_max_factor = 2) x n_target.
+    n_template_needed is the uncapped need; n_template_planned = min(need, cap); capped = the need is above the cap,
+    and halfwidth_at_cap is the half-width expected at the cap; eval_n_needed never exceeds max_factor x eval_set.n."""
     limit = float(_cfg().get("h7a_ci_halfwidth_max", 0.02)) if limit is None else float(limit)
+    max_factor = float(_cfg().get("h7a_enlarge_max_factor", 2)) if max_factor is None else float(max_factor)
     n_target = _template_target_n() if n_target is None else int(n_target)
+    cap = int(math.floor(max_factor * n_target))
     jt, st = judge[judge["realization"] == "template"], sr[sr["realization"] == "template"]
     d = paired_dp_diff(jt, st)
     if not np.isfinite(d.get("diff", np.nan)):
         return {"n_dev": 0, "halfwidth_dev": np.nan, "n_target": n_target, "halfwidth_projected": np.nan,
-                "limit": limit, "enlarge": False, "n_template_needed": np.nan, "eval_n_needed": np.nan}
+                "limit": limit, "enlarge": False, "n_template_needed": np.nan, "max_factor": max_factor,
+                "n_template_cap": cap, "n_template_planned": np.nan, "capped": False, "halfwidth_at_cap": np.nan,
+                "eval_n_needed": np.nan}
     hw = (d["hi90"] - d["lo90"]) / 2
     proj = project_halfwidth(hw, d["n"], n_target)
     need = int(math.ceil(d["n"] * (hw / limit) ** 2)) if limit > 0 else np.nan
+    planned = min(need, cap) if np.isfinite(need) else np.nan
     eval_n = int(experiments()["eval_set"]["n"])
-    eval_need = int(math.ceil(eval_n * need / n_target)) if n_target else np.nan
+    eval_need = int(math.ceil(eval_n * planned / n_target)) if n_target and np.isfinite(planned) else np.nan
+    eval_cap = int(math.floor(max_factor * eval_n))
     return {"n_dev": d["n"], "n_ecg_dev": d["n_ecg"], "diff_dev": d["diff"], "halfwidth_dev": hw, "n_target": n_target,
             "halfwidth_projected": proj, "limit": limit, "enlarge": bool(proj > limit),
-            "n_template_needed": need, "eval_n_needed": max(eval_n, eval_need) if np.isfinite(eval_need) else np.nan}
+            "n_template_needed": need, "max_factor": max_factor, "n_template_cap": cap, "n_template_planned": planned,
+            "capped": bool(np.isfinite(need) and need > cap), "halfwidth_at_cap": project_halfwidth(hw, d["n"], cap),
+            "eval_n_needed": min(eval_cap, max(eval_n, eval_need)) if np.isfinite(eval_need) else np.nan}
 
 
 def precision_check() -> pd.DataFrame:
@@ -280,6 +295,42 @@ def precision_check() -> pd.DataFrame:
     out = pd.DataFrame([h7a_precision(j[j["triple_id"].isin(ids)], s[s["triple_id"].isin(ids)])])
     save_table(out, "E6_h7a_precision_dev")
     return out
+
+
+def ceiling_types() -> list[str]:
+    """The five types where Struct-Rule sits near its ceiling by construction (quyết định 30)."""
+    return list(_cfg().get("struct_rule_ceiling_types", ["interval", "qtc", "axis", "hr", "contradiction"]))
+
+
+def h7_sensitivity(judge: pd.DataFrame, bases: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """H7a and H7b again without the ceiling types (quyết định 30, thầy duyệt 06/12/2026): same tests, same
+    family 2 (the 4 controls in every cell), on the rows of the other types only. Reported next to E6_H7 and
+    E6_hypotheses; the main verdicts stay those of the full type set."""
+    cols = ["hypothesis", "test", "excluded_types", "diff", "n", "n_pass", "n_tests", "verdict", "flag"]
+    if "struct_rule" not in bases:
+        return pd.DataFrame(columns=cols)
+    types = ceiling_types()
+    label = ", ".join(types)
+
+    def keep(d: pd.DataFrame) -> pd.DataFrame:
+        return d[~d["error_type"].isin(types)]
+
+    j, b = keep(judge), {k: keep(v) for k, v in bases.items()}
+    rows = []
+    jt, st = j[j["realization"] == "template"], b["struct_rule"][b["struct_rule"]["realization"] == "template"]
+    d = paired_dp_diff(jt, st)
+    if np.isfinite(d.get("diff", np.nan)):
+        t = tost_equivalent(d["boot"])
+        rows.append({"hypothesis": "H7a", "test": "H7a TOST template (ECGJudge - Struct-Rule), bỏ 5 loại trần",
+                     "excluded_types": label, "diff": d["diff"], "n": d["n"],
+                     **{f"tost_{k}": v for k, v in t.items()},
+                     "verdict": "ủng hộ" if t["equivalent"] else "không ủng hộ", "flag": ""})
+    hyp = hypothesis_table(family2_cells(j, b), pooled_comparisons(j, b))
+    for r in hyp[hyp["hypothesis"] == "H7b"].itertuples(index=False):
+        rows.append({"hypothesis": "H7b", "test": f"H7b {r.comparison}, bỏ 5 loại trần", "excluded_types": label,
+                     "diff": r.diff_heldout_pooled, "n_pass": r.n_pass, "n_tests": r.n_tests, "verdict": r.verdict,
+                     "flag": r.flag})
+    return pd.DataFrame(rows)
 
 
 def run() -> dict:
@@ -350,6 +401,7 @@ def run() -> dict:
         cost["seconds_per_report"] = cost["metric"].map(sec)
     out = {"E6_T5": pd.DataFrame(rows), "E6_vs_baselines": pooled, "E6_family2_cells": cells, "E6_hypotheses": hyp,
            "E6_vs_baselines_descriptive": pd.DataFrame(desc), "E6_H7": pd.DataFrame(h7), "E6_H7a_by_type": h7a_types,
+           "E6_H7_sensitivity": h7_sensitivity(judge, bases),
            "E6_cost": cost, "E6_ablation_note": ablation_note_table(t5_metrics)}
     # JSON failure rate of ECGJudge (target <= 5%)
     js = load_scores("ecgjudge", default_variant("ecgjudge"))

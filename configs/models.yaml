@@ -79,6 +79,8 @@ judges:
     family: qwen
     # Bản 4-bit CHÍNH THỨC của Qwen, cùng thế hệ Qwen3 (04/2025) với 8B / 14B: E5 so theo cỡ mô hình không lẫn
     # khác biệt đợt phát hành. (Qwen không phát hành bản AWQ của Qwen3-30B-A3B-Instruct-2507; tên cũ không tồn tại.)
+    # Mô hình MoE: ~30,5 tỷ tham số tổng, ~3,3 tỷ tham số kích hoạt. Giữ làm bậc ~30B của E5 và cặp "cùng cỡ" với
+    # MedGemma 27B (mô hình dày); ghi cả hai số tham số ở bảng T3 và phần hạn chế (thầy duyệt 06/12/2026).
     hf_id: Qwen/Qwen3-30B-A3B-GPTQ-Int4
     revision: 9b534e4318b7ebc3c961a839f13eb18b1833f441
     quantization: gptq
@@ -214,7 +216,7 @@ report_generators:
     prompt: "Interpret the provided ECG image, identify key features and abnormalities in each lead, and generate a clinical diagnosis that is supported by the observed evidence."
     decoding: {temperature: 0.0, max_new_tokens: 2048}   # inference.sh L27-29
     output_format: "<think>...</think>, tóm tắt, <answer>...</answer>"
-    report_part: after_think     # phần được chấm là báo cáo: sau </think> (RULES.md quyết định 26, chờ thầy xác nhận)
+    report_part: after_think     # phần được chấm là báo cáo: sau </think> (RULES.md quyết định 26, thầy duyệt 06/12/2026)
     rendering: "repo không có script vẽ; ảnh grounding là mimic_gen của GEM -> dùng bộ vẽ gem_12x1"
     trained_on_ptbxl_folds: "như PULSE (ECGInstruct) + 30k CoT MIMIC; RL trên 3.948 mẫu MIMIC"
   fallback_medgemma:            # thay thế nếu một mô hình đã thấy fold 10 hoặc không chạy trên 24 GB

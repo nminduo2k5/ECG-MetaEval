@@ -220,6 +220,34 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - Thứ tự ưu tiên tạp chí (mục 9 trong mục 14 file kế hoạch): chưa ghi; có thể để sau E6, E9.
   - Rà công trình cạnh tranh hằng tuần: chưa có lượt nào được ghi trong `docs/search_log.md`. Lượt đầu: tuần 07/12/2026.
 
+- **Áp các quyết định thầy duyệt (tối 06/12/2026)**: thầy duyệt toàn bộ các mục còn mở, đúng như đề xuất (28 mục; các câu hỏi ở danh sách trên). Mọi chỗ "chờ thầy" / "cần thầy chốt" trong RULES.md và `configs/*.yaml` (68 dòng) được thay bằng quyết định kèm "(thầy duyệt 06/12/2026)". RULES.md có thêm dòng đầu file. Chỉ chạy test trên dữ liệu tổng hợp; không chạy gì trên ECG held-out hay đầu ra thật; không commit.
+
+  | Quyết định | Nội dung | Sửa ở đâu |
+  |---|---|---|
+  | 1, 2 | Ba ô Bảng 13 như cột Tập; giữ `severity_alt` | RULES mục 3; `taxonomy.yaml` (chỉ đổi ghi chú) |
+  | 3 | QTc theo giới: ≥ 450 nam / ≥ 460 nữ (trước là >) | `ecgerr/levels.py` (`abnormal`, `variant="sex"`); RULES mục 4, 9.5; chữ T2 ở `e1.py` |
+  | 4 | Giữ 500 ms, Bazett, QRS 120, trục theo bảng; PR 200 và HR 60/100 là quy ước | RULES mục 4: thêm một dòng "Giá trị tạm" (cảnh báo, không chặn) |
+  | 5, 6 | Giữ quyết định 24, 25, 27; ECG-R1 chấm phần sau `</think>` | RULES mục 14; ghi chú `experiments.yaml`, `models.yaml` |
+  | 7 | Bỏ sót: mã phụ chỉ khi cả loại thiếu, mức significant | `taxonomy.yaml`: `secondary_severity: significant` |
+  | 8 | avb_grade, bbb_swap: chấp nhận, báo CI rộng; không mở fold 1–8 | RULES mục 1 |
+  | 9, 10, 28 | Mốc cố định = ngày gắn tag (dự kiến 07/12/2026); E5 rút gọn; bỏ tham chiếu thứ ba | RULES mục 16 (thêm dòng tham chiếu thứ ba) |
+  | 11–18 | Khóa quyết định | `thresholds.yaml`: `h1_diagnostic_types` thêm omission, fabrication; `h2_decide_on: ci_lo`; các khóa khác giữ giá trị; bỏ chữ "chờ thầy" |
+  | 14 | Trần tăng `eval_set.n`: phần template tối đa gấp đôi | khóa `h7a_enlarge_max_factor: 2`; `e6.h7a_precision` có `n_template_cap`, `capped`, `halfwidth_at_cap`; `12_analyze.py e6-precision` in trần |
+  | 18 | H5 đổi thứ hạng: tính trên ước lượng điểm, báo tỷ lệ bootstrap | `e9.swap_boot_share`, cột `swap_boot_share` của `E9_backbone_swaps` |
+  | 19 | δ của mọi metric trên `dev_tuning` (HYPO-11 phần E2) | `common.far_delta_basis`; E2, E4 (PTB-XL), E8 có cột `delta_basis` |
+  | 20 | Giữ Qwen3-30B-A3B (MoE, ~30,5 tỷ tổng / ~3,3 tỷ kích hoạt) | RULES mục 11; ghi chú `models.yaml` ở `q30b_4bit` |
+  | 21 | GREEN trên phần LLM chỉ mô tả | `common.EXCLUDED_FROM_CONCLUSIONS`; E2 (vai trò "mô tả", không vào họ 1), dòng gộp E3 (H2), D_p của H8 (E9) |
+  | 22 | H7a/H7b thêm một lần không có interval, qtc, axis, hr, contradiction | khóa `struct_rule_ceiling_types`; `e6.h7_sensitivity`, bảng `E6_H7_sensitivity` (có trong RESULTS.md) |
+  | 23 | F1 của B trên câu ngân hàng cạnh fold 9 | `extractor_b/train.py`: `bank_sentence_f1`, dòng `bank_sentences` trong `extractor_b_fold9.csv` (chạy cùng `08_train_extractor_b.py`, chưa chạy) |
+  | 24 | Loại bank = template tại vị trí lỗi: phần LLM là phép kiểm thứ hai | `e2.second_check_part`; `E2_detection` thêm `second_check`, `holds_template_and_second_check`, `trusted_template_and_second_check`; H1 ở `results.py` và hình F2 đọc phép kiểm này |
+  | 25, 26 | Giữ tỷ lệ chiều lỗi; không so giai đoạn nhồi máu | RULES mục 14 |
+  | 27 | E9: sai_muc = significant; sai_vung = significant với mã MI, minor với mã khác | `e9.label_severity`, `weighted_errors` |
+
+  - Khác: `results.py` dùng `e6.ABLATION_NOTE` thay cho câu chép tay. RULES mục 9 (câu mở đầu) và mục 16 (câu mở đầu) không còn nói "chờ thầy".
+  - Test: `tests/test_decisions_0612.py` (18 test mới); sửa `test_hypotheses.py` (thêm phần LLM vào ô H1, H2 dùng `point` khi muốn so ước lượng điểm), `test_integration_contracts.py` (F2 theo phép kiểm thứ hai; RULES không còn dòng chờ thầy), `test_errors_levels.py`, `test_experiments_a2.py` (≥ 450). `pytest`: 377 qua, 1 bỏ qua.
+  - `04_freeze_rules.py` (không cờ): CHẶN chỉ còn thiếu `splits/eval5000.csv`, `dev_tuning.csv`, `e5_medgemma.csv`. CẢNH BÁO: 5 dòng "Giá trị tạm" (thêm dòng PR/HR) và 2 ngưỡng chưa có văn bản nguồn.
+  - Còn phải làm: chạy lại pilot, `07_ecgerr.py eval-sets`, `11_run_metric.py --write-medgemma-subset`; ghi số cuối avb_grade / bbb_swap vào RULES mục 1 và quyết định 15; tải PDF hướng dẫn 2018 (nhịp chậm) và 2015 (nhịp nhanh trên thất); chạy `08_train_extractor_b.py` để có dòng `bank_sentences`.
+
 ## 04/12/2026
 
 - **Đã làm**:

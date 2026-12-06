@@ -482,3 +482,98 @@ def test_generation_stages_render_on_the_gpu_machine(tmp_path, monkeypatch):
         (tmp_path / rel).write_text("x")
     got = [p.relative_to(tmp_path).as_posix() for p in S.INPUT_GROUPS["gen_inputs"][1]()]
     assert got == ["outputs/generation/inputs/gem_12x1/images/real/1_hr-0.png"]
+
+
+# ---------------------------------------------------------------- smoke gate (METR-09 item 3) and locks
+def _smoke_summary(d: Path, rows: list[dict]) -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "summary_20261208T010000Z_colab-a.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n",
+                                                              encoding="utf-8")
+
+
+def _ok_row(role, fam="a100"):
+    return {"role": role, "n_calls": 5, "n_ok": 5, "numerics": f"bfloat16/none/vllm0.32.0/{fam}"}
+
+
+def test_preflight_refuses_e5_without_a_smoke_on_the_same_family(tmp_path):
+    pf = _script("preflight.py")
+    from ecgmeta import stages as S
+
+    d = tmp_path / "bench"
+    _smoke_summary(d, [_ok_row("q30b_4bit"), _ok_row("medgemma27b_4bit", fam="t4")])
+    env = {"E5_BACKBONES": "q30b_4bit medgemma27b_4bit"}
+    rep = pf.Report()
+    pf.check_smoke(rep, S.STAGES["e5"], "colab_a100_40", env=env, bench_dir=d)
+    (lv, ck, msg), = rep.items
+    assert lv == "FAIL" and ck == "smoke" and "medgemma27b_4bit" in msg and "smoke_e5" in msg
+    assert "q30b_4bit" not in msg.split("(")[0]
+    rep = pf.Report()
+    pf.check_smoke(rep, S.STAGES["e9_backbones"], "colab_a100_40", env={"E5_BACKBONES": "q30b_4bit"}, bench_dir=d)
+    assert [lv for lv, _, _ in rep.items] == ["PASS"]
+    rep = pf.Report()
+    pf.check_smoke(rep, S.STAGES["e9_backbones"], "colab_h100", env={"E5_BACKBONES": "q30b_4bit"}, bench_dir=d)
+    assert [lv for lv, _, _ in rep.items] == ["FAIL"]                 # an a100 smoke does not cover h100
+    rep = pf.Report()
+    pf.check_smoke(rep, S.STAGES["e5"], None, env=env, bench_dir=d)
+    assert [lv for lv, _, _ in rep.items] == ["FAIL"]
+    rep = pf.Report()
+    for name in ("rubrics_main", "smoke_e5", "judge_tune"):
+        pf.check_smoke(rep, S.STAGES[name], "colab_a100_40", env=env, bench_dir=tmp_path / "none")
+    assert rep.items == []                                            # only e5 / e9_backbones are gated
+
+
+def test_preflight_warns_on_held_out_stages_without_a_committed_lock(tmp_path):
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("no git")
+    pf = _script("preflight.py")
+    pk = _script("pack_for_gpu.py")
+    from ecgmeta import stages as S
+
+    repo = tmp_path / "r"
+    repo.mkdir()
+    subprocess.run([git, "init", "-q"], cwd=repo, check=True)
+    rep = pf.Report()
+    pf.check_locks(rep, S.STAGES["transfer_green"], repo=repo)
+    (lv, ck, msg), = rep.items
+    assert lv == "WARN" and ck == "locks" and "env/lock-gpu.txt" in msg and "env/lock-green.txt" in msg
+    rep = pf.Report()
+    for name in ("smoke", "smoke_e5", "judge_tune", "gen_e7"):          # not held-out: no lock check
+        pf.check_locks(rep, S.STAGES[name], repo=repo)
+    assert rep.items == []
+    assert not rep.failed
+    # pack_for_gpu sees the same from home
+    bench = tmp_path / "bench"
+    _smoke_summary(bench, [_ok_row(b) for b in S.e5_backbones_for_run({})])
+    assert pk.pack_warnings(S.STAGES["e5"], env={}, bench_dir=bench, repo=repo) == \
+        [w for w in pk.pack_warnings(S.STAGES["e5"], env={}, bench_dir=bench, repo=repo) if "lock" in w]
+    w = pk.pack_warnings(S.STAGES["e5"], env={}, bench_dir=tmp_path / "none", repo=repo)
+    assert any("smoke_e5" in x for x in w) and any("lock" in x for x in w)
+    assert pk.pack_warnings(S.STAGES["gen_e9"], env={}, bench_dir=tmp_path / "none", repo=repo) == []
+
+
+def test_bootstrap_installs_the_bnb_plugin_for_smoke_e5_and_freezes_without_the_repo():
+    b = (ROOT / "scripts" / "bootstrap_env.sh").read_text(encoding="utf-8")
+    case = next(ln for ln in b.splitlines() if "vllm-bnb-plugin" in ln or "e9_backbones)" in ln)
+    assert "smoke_e5" in case
+    freezes = [ln for ln in b.splitlines() if "uv pip freeze" in ln and not ln.lstrip().startswith("#")]
+    assert len(freezes) == 4 and all("--exclude-editable" in ln for ln in freezes)
+
+
+def test_runbook_names_only_real_scripts_stages_and_flags():
+    import re
+
+    from ecgmeta import stages as S
+
+    doc = (ROOT / "docs" / "COLAB_KAGGLE.md").read_text(encoding="utf-8")
+    paths = set(re.findall(r"\b((?:scripts|notebooks|src/ecgmeta|env|configs)/[\w./-]+\.(?:py|sh|ipynb|yaml))", doc))
+    assert paths and not [p for p in paths if not (ROOT / p).is_file()], [p for p in paths if not (ROOT / p).is_file()]
+    assert "scripts/generators/setup_render.sh" in doc
+    assert not re.search(r"(?<!generators/)\bsetup_render\.sh", doc)
+    for st in ("smoke_e5", "judge_tune", "judges_heldout", "e5", "e9_backbones", "gen_e9"):
+        assert f"`{st}`" in doc and st in S.STAGES
+    for needle in ("07_ecgerr.py pilot", "07_ecgerr.py eval-sets", "11_run_metric.py --write-medgemma-subset",
+                   "04_freeze_rules.py", "12_analyze.py e6-precision", "git tag judge-frozen",
+                   "09_generate_reports.py collect", "10_build_pairs.py", "env/lock-gpu.txt", "BENCH_MODELS",
+                   "kaggle.json", "rclone"):
+        assert needle in doc, needle

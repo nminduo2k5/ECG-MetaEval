@@ -26,7 +26,7 @@ def _threshold_text(field: str) -> str:
         parts.append(f"{'≥' if field == 'QRS' else '>'} {th['upper']}")
     txt = f"{field} {' hoặc '.join(parts)} {unit}".strip() if parts else ""
     if field == "QTc" and "upper_male" in th:
-        txt += f" (phụ: nam > {th['upper_male']}, nữ > {th['upper_female']})"
+        txt += f" (phụ: nam ≥ {th['upper_male']}, nữ ≥ {th['upper_female']})"
     return txt
 
 

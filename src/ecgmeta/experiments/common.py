@@ -27,6 +27,24 @@ RECONSTRUCTION_LABEL = {
 RECONSTRUCTED = {"f1_ecgbert", "ce_f1", "deepecgtok"}
 LLM_METRICS = {"ce_f1", "report_score", "gem_grounded", "deepecgtok", "ecg_llm", "ecgjudge",
                "single_same_info", "single_with_tool", "single_same_budget"}
+# FAM-EXC-GREEN (RULES.md quyết định 34, thầy duyệt 06/12/2026): the main rewriter (Llama-3.1) shares the Llama
+# family with GREEN, so GREEN scores on the LLM part are reported (role 'mô tả') but left out of every conclusion:
+# family 1, E2_detection second checks, the pooled rows that decide H2 (E3) and H8 (E9).
+EXCLUDED_FROM_CONCLUSIONS = {("green", "llm")}
+EXCLUDED_NOTE = "GREEN trên phần LLM: chỉ mô tả, không vào kết luận (FAM-EXC-GREEN)"
+
+
+def excluded_from_conclusions(metric: str, realization: str) -> bool:
+    """True for (metric, realization) cells that are reported but never enter a conclusion (FAM-EXC-GREEN)."""
+    return (base_metric(metric), str(realization)) in EXCLUDED_FROM_CONCLUSIONS
+
+
+def drop_excluded(ts: pd.DataFrame, metric: str) -> pd.DataFrame:
+    """Rows of ts without the realizations excluded from conclusions for this metric (pooled rows of E3 / E9)."""
+    if ts.empty or "realization" not in ts.columns:
+        return ts
+    bad = {r for m, r in EXCLUDED_FROM_CONCLUSIONS if m == base_metric(metric)}
+    return ts[~ts["realization"].isin(bad)] if bad else ts
 
 
 def default_variant(metric: str, backbone: str = "main", run: int = 0) -> str:
@@ -109,6 +127,22 @@ def far_threshold(metric: str, variant: str | None = None, ts: pd.DataFrame | No
         ts = ts[ts["triple_id"].isin(ids)]
     dev = ts[(ts["split"] == "dev") & (ts["severity"] == "significant")]
     return far_delta((dev["s_pos"] - dev["s_neg"]).to_numpy())
+
+
+def tuning_ids() -> set | None:
+    """triple_ids of splits/dev_tuning.csv, or None when the file is not there yet."""
+    p = PATHS.splits_dir / "dev_tuning.csv"
+    return set(pd.read_csv(p)["triple_id"]) if p.exists() else None
+
+
+def far_delta_basis(metric: str, variant: str | None = None, ts: pd.DataFrame | None = None) -> tuple[float, str]:
+    """(δ, delta_basis) on the common basis of RULES.md mục 8 điểm 9 (quyết định 19, thầy duyệt 06/12/2026): every
+    metric takes δ from the significant triples of splits/dev_tuning.csv, as ECGJudge and the E5 backbones do, so
+    FAR has one basis across metrics. Falls back to every dev triple ('dev') while dev_tuning.csv is missing."""
+    ids = tuning_ids()
+    if ids is not None:
+        return far_threshold(metric, variant, ts=ts, ids=ids), "dev_tuning"
+    return far_threshold(metric, variant, ts=ts), "dev"
 
 
 def boot_by_ecg(groups, stat, n: int | None = None, seed: int | None = None) -> dict:

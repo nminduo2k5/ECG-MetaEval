@@ -3,7 +3,10 @@
 The hypotheses H1-H9 are summarised as "ủng hộ / ủng hộ một phần / không ủng hộ / chưa đủ dữ liệu" with the
 numbers that decide each. Wording follows đề cương mục 5 (bảng RQ-H) and the decision rules of mục 7.3; the
 operational criteria are the pre-registered keys of configs/thresholds.yaml (decision block) and RULES.md mục 9.
-Main conclusions come from the template part and must also hold on the bank part (đề cương L329).
+Main conclusions come from the template part and must also hold on the bank part (đề cương L329). Where the bank
+part is template text at the error site (taxonomy.yaml bank_template_at_error_site), the LLM part is the second
+check (quyết định 24, thầy duyệt 06/12/2026; e2.second_check_part, column second_check of E2_detection). GREEN on
+the LLM part never enters a verdict (FAM-EXC-GREEN).
 H5 (RULES.md mục 9): three clauses, (1) along the size ladder 14B - 8B and 30B - 14B every step has a 95% CI lower
 bound > 0 and the largest general backbone still has D_p < dp_min on measurement types, (2) the medical backbone
 is not better than the general one of similar size (non-superiority bound, E5), (3) some model pair swaps between
@@ -99,15 +102,25 @@ def _detected(r) -> bool:
     return bool(r["lo"] > 0.5)
 
 
+def second_check_rows(c: pd.DataFrame) -> pd.DataFrame:
+    """E2 cells of the second check of each (metric, error type): the bank part where it is real bank text, the
+    LLM part for the bank-at-site types (quyết định 24). Needs column m_id. GREEN's LLM part is never one."""
+    from .e2 import second_check_part
+
+    want = np.array([second_check_part(et, m) or "" for et, m in zip(c["error_type"], c["m_id"])], dtype=object)
+    return c[c["realization"].astype(str).to_numpy(dtype=object) == want]
+
+
 def h1_verdict(cells: pd.DataFrame | None) -> str:
+    """Both clauses on the template part and on the second check (real bank, or LLM for the bank-at-site types)."""
     if cells is None or cells.empty:
         return NA
     d = _d()
     c = cells.assign(m_id=metric_id(cells))
     types_a = list(d["h1_diagnostic_types"]) + list(d["h1_measurement_types"])
     out, ca, cb = [], [], []
-    for part in d.get("family1_realizations", ["template", "bank"]):
-        p = c[c["realization"] == part]
+    for part, p in (("template", c[c["realization"] == "template"]),
+                    ("kiểm tra lại (bank thật; LLM với loại bank = template)", second_check_rows(c))):
         a = p[p["m_id"].isin(d["text_metrics"]) & p["error_type"].isin(types_a)]
         na = [near_chance(r.dp, r.lo, r.hi) for r in a.itertuples(index=False)]
         lab = p[p["m_id"].isin(d["label_metrics"])]
@@ -395,7 +408,9 @@ def write() -> str:
              f"H6 ≥ {d['h6_margin']}; TOST ±{d['h7a_equivalence_margin']} (CI 90%); bootstrap {d['bootstrap_n']} lần theo ECG; "
              f"α = {d.get('alpha', 0.05)}; \"phát hiện được\" = Holm một phía α = {d.get('detect_alpha_one_sided', 0.025)} "
              f"(cận dưới CI 95% > 0,5), họ 1 = {d.get('family1_scope')}, họ 2 = {d.get('family2_scope')}. "
-             f"Kết luận chính lấy từ phần template và phải đứng được trên phần ngân hàng câu.\n\n",
+             "Kết luận chính lấy từ phần template và phải đứng được trên phần ngân hàng câu; với loại lỗi mà "
+             "ngân hàng dùng câu template tại vị trí lỗi, phần LLM là phép kiểm thứ hai. GREEN trên phần LLM "
+             "chỉ mô tả (FAM-EXC-GREEN).\n\n",
              "## Tóm tắt giả thuyết\n\n| Giả thuyết | Nội dung | Kết quả |\n|---|---|---|\n"]
     parts += [f"| {k} | {HYP[k]} | {v[k]} |\n" for k in HYP]
     try:
@@ -414,7 +429,9 @@ def write() -> str:
                         ("E5 — số đo vs chẩn đoán", "E5_by_type_group"), ("E5 — theo cỡ mô hình", "E5_size_ladder"),
                         ("E5 — so sánh nén / y khoa", "E5_comparisons"), ("E5 — H5", "E5_H5"),
                         ("T5 — ECGJudge (E6)", "E6_T5"), ("E6 — H6/H7b", "E6_hypotheses"), ("E6 — so với đối chứng (loại lỗi held-out)", "E6_vs_baselines"),
-                        ("E6 — họ 2 theo ô", "E6_family2_cells"), ("E6 — H7", "E6_H7"), ("E6 — H7a theo loại lỗi (mô tả)", "E6_H7a_by_type"),
+                        ("E6 — họ 2 theo ô", "E6_family2_cells"), ("E6 — H7", "E6_H7"),
+                        ("E6 — H7a/H7b bỏ 5 loại Struct-Rule gần trần (độ nhạy)", "E6_H7_sensitivity"),
+                        ("E6 — H7a theo loại lỗi (mô tả)", "E6_H7a_by_type"),
                         ("E6 — chi phí", "E6_cost"), ("T6 — recitation (E7)", "E7_T6"),
                         ("T6 — theo superclass (E7)", "E7_T6_by_superclass"), ("E8 — ngôn ngữ tham chiếu", "E8"),
                         ("T7 — lỗi thật (E9)", "E9_T7"), ("E9 — tỷ lệ lỗi theo mô hình (Wilson)", "E9_error_rates"),
@@ -422,9 +439,10 @@ def write() -> str:
                         ("E9 — cặp đổi thứ hạng khi đổi backbone", "E9_backbone_swaps"), ("E9 — tóm tắt", "E9_summary")]:
         parts.append(f"\n## {title}\n\n")
         parts.append(_md(_t(name)))
-        if name == "E6_T5":  # METR-12 (RULES.md quyết định 7)
-            parts.append("\n_Ablation: nhịp tim (HR) được so bằng Python trong agent 3; agent 2 chỉ so nhịp. "
-                         "Vì vậy lỗi loại hr thuộc agent 3 (ecgjudge_minus_a3)._\n")
+        if name == "E6_T5":  # METR-12 (RULES.md quyết định 7): one text, kept in e6
+            from .e6 import ABLATION_NOTE
+
+            parts.append(f"\n_{ABLATION_NOTE}_\n")
     parts.append("\n## Hình\n\nF1 (sơ đồ quy trình và ECGJudge) vẽ tay.\n\n" + "".join(f"- `figures/{n}.png`\n" for n in
                  ["F2_heatmap", "F3_detection_by_delta", "F4_drop_by_severity", "F5_judges", "F6_recitation",
                   "S1_retention", "S3_threshold_gap", "S4_severity"]))

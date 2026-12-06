@@ -232,3 +232,140 @@ def test_cli_state_round_trip(tmp_path, capsys):
     assert S.main(["state", "push", "--state", str(state), "--target", str(drive)]) == 0
     assert S.main(["state", "assemble", "--target", str(drive), "--out", str(home)]) == 0
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["written"] == 1
+
+
+# ---------------------------------------------------------------- smoke_e5 and the e5 / e9_backbones gate (METR-09 item 3)
+def test_smoke_e5_stage_benches_the_e5_backbones_on_the_judge_family():
+    st = S.STAGES[S.SMOKE_STAGE]
+    assert S.SMOKE_STAGE == "smoke_e5" and st.profiles == S.JUDGE and not st.needs_tags and not st.needs_smoke
+    assert {"judges.q30b_4bit", "judges.medgemma27b_4bit", "judges.q14b_8bit"} <= set(st.models)
+    assert set(st.models) == set(S.STAGES["e5"].models)          # every backbone e5 serves can be benched
+    assert "bench" in st.inputs and S.INPUT_GROUPS["bench"][0]    # dev pilot pairs are required
+    cmd = st.commands[0]
+    assert "gpu_queue_A.sh bench" in cmd and "BENCH_MODELS=" in cmd
+    assert S.STAGES["e5"].needs_smoke and S.STAGES["e9_backbones"].needs_smoke
+    assert not any(s.needs_smoke for n, s in S.STAGES.items() if n not in ("e5", "e9_backbones"))
+    assert "smoke_records" in S.STAGES["e5"].inputs and "smoke_records" in S.STAGES["e9_backbones"].inputs
+    assert "pairs_e9_e5" in S.STAGES["e5"].inputs and "pairs_e9" in S.STAGES["e9_backbones"].inputs
+
+
+def test_smoke_e5_command_defaults_and_narrows_bench_models(tmp_path):
+    import shutil
+    import subprocess
+
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("no bash")
+    cmd = S.STAGES[S.SMOKE_STAGE].commands[0].replace("bash scripts/gpu_queue_A.sh bench",
+                                                         "bash -c 'echo \"$BENCH_MODELS\"'")
+    env = {k: v for k, v in os.environ.items() if k != "BENCH_MODELS"}
+    out = subprocess.run([bash, "-c", cmd], env=env, capture_output=True, text=True).stdout.split()
+    assert {"q30b_4bit", "medgemma27b_4bit", "q14b_8bit"} <= set(out)
+    assert set(out) == set(S.e5_backbones_for_run({}))         # the default = what e5 serves (gate passes)
+    out = subprocess.run([bash, "-c", cmd], env={**env, "BENCH_MODELS": "q30b_4bit"}, capture_output=True,
+                         text=True).stdout.split()
+    assert out == ["q30b_4bit"]
+
+
+def _bench(d, name, rows):
+    d.mkdir(parents=True, exist_ok=True)
+    (d / name).write_text("\n".join(json.dumps(r) for r in rows) + "\nnot json\n", encoding="utf-8")
+
+
+def _row(role, fam="a100", n_calls=10, n_ok=10, **kw):
+    return {"rubric": "report_score", "role": role, "n_calls": n_calls, "n_ok": n_ok,
+            "numerics": f"bfloat16/none/vllm0.32.0/{fam}", "profile": "x", **kw}
+
+
+def test_smoke_ok_needs_all_calls_answered_on_the_same_family(tmp_path):
+    d = tmp_path / "bench"
+    _bench(d, "summary_20261208T010000Z_colab-a.jsonl",
+           [_row("q30b_4bit"), _row("q30b_4bit", rubric="gem"),
+            _row("medgemma27b_4bit", n_ok=9),                         # one call failed
+            _row("q14b_8bit", fam="t4")])                             # wrong family
+    _bench(d, "summary_20261208T020000Z_colab-b.jsonl", [_row("q14b_4bit", n_calls=0, n_ok=0)])
+    rows = S.smoke_records(d)
+    assert all("_file" in r for r in rows) and len(rows) == 5
+    assert S.smoke_ok("q30b_4bit", "a100", rows)[0]
+    assert not S.smoke_ok("q30b_4bit", "h100", rows)[0]
+    ok, why = S.smoke_ok("medgemma27b_4bit", "a100", rows)
+    assert not ok and "calls failed" in why
+    ok, why = S.smoke_ok("q14b_8bit", "a100", rows)
+    assert not ok and "family t4" in why
+    assert not S.smoke_ok("q14b_4bit", "a100", rows)[0]               # no call made
+    assert S.smoke_ok("main", "a100", rows) == (False, "no bench record")
+    # a later file with a success counts; a file mixing two families does not
+    _bench(d, "summary_20261208T030000Z_colab-c.jsonl", [_row("medgemma27b_4bit")])
+    _bench(d, "summary_20261208T040000Z_colab-d.jsonl", [_row("q14b_8bit"), _row("q14b_8bit", fam="t4")])
+    rows = S.smoke_records(d)
+    assert S.smoke_ok("medgemma27b_4bit", "a100", rows)[0]
+    assert not S.smoke_ok("q14b_8bit", "a100", rows)[0]
+    # family from the profile when the numerics class is missing
+    assert S._row_family({"profile": "colab_a100_40"}) == "a100" and S._row_family({"profile": "nope"}) is None
+
+
+def test_missing_smoke_follows_the_backbones_the_run_serves(tmp_path):
+    d = tmp_path / "bench"
+    _bench(d, "summary_20261208T010000Z_colab-a.jsonl", [_row("q30b_4bit"), _row("main")])
+    three = {"E5_BACKBONES": "q30b_4bit medgemma27b_4bit q14b_8bit"}
+    assert set(S.missing_smoke("e5", "a100", env=three, bench_dir=d)) == {"medgemma27b_4bit", "q14b_8bit"}
+    assert set(S.missing_smoke("e9_backbones", "a100", env={}, bench_dir=d)) == \
+        set(S.e5_backbones_for_run({})) - {"q30b_4bit", "main"}
+    assert S.missing_smoke("e5", "a100", env={"E5_BACKBONES": "main q30b_4bit"}, bench_dir=d) == {}
+    assert S.missing_smoke("rubrics_main", "a100", env={}, bench_dir=d) == {}     # not gated
+
+
+def test_e5_and_e9_need_the_e9_reports_in_pairs(sandbox, monkeypatch):
+    """gen_e9 -> 09_generate_reports.py collect -> 10_build_pairs.py -> re-pack, before the --subset e9 step."""
+    from ecgmeta.config import PATHS
+
+    p = PATHS.ptbxl_dir
+    p.mkdir(parents=True)
+    (p / "ptbxl_database.csv").write_text("ecg_id,filename_hr\n")
+    (p / "scp_statements.csv").write_text("x\n")
+    PATHS.splits_dir.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"ecg_id": [1, 2], "superclass": ["NORM", "MI"]}).to_csv(PATHS.splits_dir / "e9.csv", index=False)
+    PATHS.outputs_dir.mkdir(parents=True, exist_ok=True)
+    rows = [{"dataset": "ecgerr", "which": "Cpos", "ecg_id": 1}, {"dataset": "e7", "which": "A|real", "ecg_id": 9},
+            {"dataset": "e7", "which": "A|zeroed", "ecg_id": 1}]
+    pd.DataFrame(rows).to_parquet(PATHS.outputs_dir / "pairs.parquet", index=False)
+    assert S.e9_report_counts() == {}
+    monkeypatch.delenv("E9_WITH_E5", raising=False)
+    for name, group in (("e5", "pairs_e9_e5"), ("e9_backbones", "pairs_e9")):
+        _, missing = S.stage_inputs(name)
+        assert any(m.startswith(f"<{group}: FileNotFoundError") and "10_build_pairs" in m for m in missing), name
+    monkeypatch.setenv("E9_WITH_E5", "0")                       # e5 without its E9 step: not gated
+    assert not S.stage_inputs("e5")[1]
+    assert S.stage_inputs("e9_backbones")[1]
+    rows += [{"dataset": "e7", "which": "A|real", "ecg_id": 1}, {"dataset": "e7", "which": "B|real", "ecg_id": 2},
+             {"dataset": "e7", "which": "B|real", "ecg_id": 1}]
+    pd.DataFrame(rows).to_parquet(PATHS.outputs_dir / "pairs.parquet", index=False)
+    assert S.e9_report_counts() == {"A": 1, "B": 2}
+    monkeypatch.delenv("E9_WITH_E5")
+    assert not S.stage_inputs("e5")[1] and not S.stage_inputs("e9_backbones")[1]
+    # the smoke records are optional inputs: shipped when present
+    (PATHS.outputs_dir / "bench").mkdir()
+    (PATHS.outputs_dir / "bench" / "summary_20261208T010000Z_x.jsonl").write_text("{}\n")
+    assert "outputs/bench/summary_20261208T010000Z_x.jsonl" in S.stage_inputs("e5")[0]
+
+
+def test_locks_of_held_out_stages(tmp_path):
+    import shutil
+    import subprocess
+
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("no git")
+    assert S.STAGES["transfer_crimson"].locks == (S.LOCK_GPU, "env/lock-crimson.txt")
+    assert all(S.LOCK_GPU in s.locks for s in S.STAGES.values())
+    repo = tmp_path / "r"
+    (repo / "env").mkdir(parents=True)
+    run = lambda *a: subprocess.run([git, *a], cwd=repo, capture_output=True, check=True)  # noqa: E731
+    run("init", "-q")
+    run("config", "user.email", "t@t")
+    run("config", "user.name", "t")
+    (repo / "env" / "lock-gpu.txt").write_text("vllm==0.32.0\n")
+    run("add", "env/lock-gpu.txt")
+    run("commit", "-q", "-m", "lock")
+    assert S.uncommitted_locks("rubrics_main", repo) == []
+    assert S.uncommitted_locks("transfer_crimson", repo) == ["env/lock-crimson.txt (missing)"]

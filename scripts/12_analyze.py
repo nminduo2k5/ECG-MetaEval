@@ -67,8 +67,12 @@ def run_precision() -> pd.DataFrame:
     out = e6.precision_check()
     show(out)
     if len(out) and bool(out.iloc[0].get("enlarge", False)):
-        print(f"-> nửa độ rộng dự kiến > ngưỡng: tăng eval_set.n lên {out.iloc[0].get('eval_n_needed')} "
-              "trước judge-frozen (trần: chờ thầy), rồi ghi vào LOG.md")
+        r = out.iloc[0]
+        cap_txt = (f" (đã chạm trần {r.get('max_factor')} lần phần template; nửa độ rộng dự kiến ở trần = "
+                   f"{r.get('halfwidth_at_cap')})") if bool(r.get("capped", False)) else ""
+        print(f"-> nửa độ rộng dự kiến > ngưỡng: tăng eval_set.n lên {r.get('eval_n_needed')} "
+              f"trước judge-frozen{cap_txt}, rồi ghi vào LOG.md (trần: phần template tối đa gấp đôi, "
+              "thầy duyệt 06/12/2026)")
     return out
 
 
