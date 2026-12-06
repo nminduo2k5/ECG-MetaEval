@@ -46,13 +46,17 @@ def main() -> None:
         return
     model_dir = Path(a.model_dir).resolve()
     name = model_dir.name.lower()
-    if "gem" not in name or "qwen" in name:
-        sys.exit(f"--model-dir {model_dir}: the folder name must contain 'gem' and not 'qwen' (builder.py)")
+    if "gem" not in name or any(w in name for w in ("qwen", "quyen", "mpt", "mistral")):
+        sys.exit(f"--model-dir {model_dir}: the folder name must contain 'gem' and none of qwen / quyen / mpt / "
+                 "mistral (builder.py L48, L105-116 pick the loader from it)")
     repo = Path(a.repo).resolve()
     head = C.check_commit(repo, a.repo_commit)
     missing = [it["key"] for it in items if not it.get("wfdb")]
     if missing:
         sys.exit(f"GEM reads the signal: {len(missing)} items have no wfdb path (e.g. {missing[0]})")
+    absent = C.missing_inputs(items)       # model_ecg_resume.py has no try/except around a sample
+    if absent:
+        sys.exit(f"{len(absent)} input files missing (e.g. {absent[0]})")
 
     if a.gpus and not a.worker:
         gpus = [g.strip() for g in a.gpus.split(",") if g.strip()]

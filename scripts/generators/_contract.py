@@ -136,3 +136,15 @@ def iter_new_jsonl(path: Path, seen: int) -> Iterator[tuple[int, dict[str, Any]]
             if not line.endswith("\n"):   # still being written
                 return
             yield i, json.loads(line)
+
+
+def missing_inputs(items: list[dict]) -> list[str]:
+    """Input files that do not exist: the image and, for a WFDB record, its .hea and .dat. The authors' loops have no
+    try/except, so one missing file kills the whole run (GEM model_ecg_resume.py, swift infer with strict=True)."""
+    need = []
+    for it in items:
+        if it.get("image"):
+            need.append(it["image"])
+        if it.get("wfdb"):
+            need += [it["wfdb"] + ".hea", it["wfdb"] + ".dat"]
+    return [f for f in need if not Path(f).is_file()]

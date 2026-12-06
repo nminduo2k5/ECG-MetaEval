@@ -63,6 +63,9 @@ def _manifest(tmp_path: Path, n: int = 3) -> Path:
               "input_id": f"id{e}", "out": str(out / f"real_{e}.txt"), "generation": gen} for e in range(11, 11 + n)]
     m = out / "manifest.jsonl"
     m.write_text("".join(json.dumps(it) + "\n" for it in items), encoding="utf-8")
+    for it in items:                       # wrappers refuse to start when an input file is missing
+        for f in (it["image"], it["wfdb"] + ".hea", it["wfdb"] + ".dat"):
+            Path(f).write_bytes(b"x")
     return m
 
 

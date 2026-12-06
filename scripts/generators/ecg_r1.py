@@ -89,8 +89,7 @@ def main() -> None:
     if bad:
         sys.exit(f"ECG-R1 reads image and signal: {len(bad)} items lack one (e.g. {bad[0]})")
     # swift infer runs with strict=True: one missing file raises and kills the whole run (pt_engine.py L512-513)
-    missing = [f for it in items for f in (it["image"], it["wfdb"] + ".hea", it["wfdb"] + ".dat")
-               if not Path(f).is_file()]
+    missing = C.missing_inputs(items)
     if missing:
         sys.exit(f"{len(missing)} input files missing (e.g. {missing[0]})")
     gen = items[0]["generation"]
