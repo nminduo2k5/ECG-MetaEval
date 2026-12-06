@@ -569,9 +569,9 @@ Không dùng LLM. Quy trình cho mỗi cặp (ứng viên, tham chiếu):
 - [ ] **12–14/12**: chỉnh prompt chỉ trên bộ ba có **ECG dev và loại lỗi dev** (dùng ~1.000 bộ ba nhỏ để lặp nhanh).
 - [ ] **Trước tag `judge-frozen`: kiểm độ chính xác cho H7a** (đề cương L482; RULES.md mục 9.3, "Quy tắc chạy thử"). Sau pilot ECGJudge và Struct-Rule trên `splits/dev_tuning.csv`, chạy `PYTHONPATH=src python scripts/12_analyze.py e6-precision` (bảng `E6_h7a_precision_dev`).
   - Code tính nửa độ rộng CI 90% của D_p(ECGJudge) − D_p(Struct-Rule) trên phần template của `dev_tuning`, rồi quy về số bộ ba template của `eval5000` (khoảng 1.667).
-  - Nếu kết quả > 0,02: tăng `eval_set.n` trong `configs/experiments.yaml` lên giá trị ở cột `eval_n_needed`, rồi sinh lại `eval5000.csv` trước tag. Mức trần còn là câu hỏi mở (RULES.md mục 9.3).
+  - Nếu kết quả > 0,02: tăng `eval_set.n` trong `configs/experiments.yaml` lên giá trị ở cột `eval_n_needed`, tối đa gấp đôi phần template (trần thầy duyệt 06/12/2026, RULES.md mục 9.3).
   - Ghi kết quả vào LOG.md và RULES.md mục 9.3.
-  - `splits/` và `configs/` bị khóa ở tag `rules-frozen` (guard). Vì vậy nên chạy bước này trước tag đó. Nếu tag đã gắn, việc tăng `eval_set.n` phải ghi vào RULES.md mục 16 kèm tag mới có ngày.
+  - Bước này chạy sau tag `rules-frozen` (cần `dev_tuning.csv`, rút sau tag theo quyết định 36). `configs/` đã khóa và `eval5000.csv` không được ghi đè, nên nếu phải tăng: ghi một dòng RULES.md mục 16 kèm tag mới có ngày, đổi `eval_set.n`, rút lại `eval5000.csv` (và `e5_medgemma.csv`) rồi commit, trước stage held-out đầu tiên.
 - [ ] **Tối 14/12**: commit prompt cuối, tag `judge-frozen`. Sau đó không sửa.
 - [ ] **15–16/12**: chạy trên 5.000 bộ ba held-out (phân tầng theo loại lỗi × cách hiện thực hóa).
 

@@ -7,7 +7,7 @@
 
 Mục CHẶN: thiếu RULES.md / dòng "đã duyệt ngày 03/12/2026"; taxonomy còn split TODO; còn mục chờ thầy quyết
 ("chờ thầy", "cần thầy chốt" trong RULES.md hoặc configs/*.yaml: khi thầy quyết, thay bằng quyết định và ngày);
-thiếu splits (dev/held-out, E7/E9, eval5000/dev_tuning, tập con MedGemma của E5 rút gọn); cột PTB-XL+ chưa
+thiếu splits (dev/held-out, E7/E9; eval5000/dev_tuning và tập con MedGemma chỉ cảnh báo: sinh sau tag); cột PTB-XL+ chưa
 verified; prompt gốc (prompts/rubrics/original) hoặc mã CRIMSON chép
 nguyên bị sửa (sha256).
 Mục CẢNH BÁO (được phép, nhưng ghi "giá trị tạm ... trước ngày ..." trong RULES.md): số trang AHA, revision mô
@@ -36,10 +36,12 @@ BUNDLE_DIRS = ["configs", "splits", "prompts"]
 # analysis code frozen with the rules (CRIT-02): tests, Holm families, verdicts, aggregation, consistency/levels
 BUNDLE_CODE = ["src/ecgmeta/stats", "src/ecgmeta/experiments", "src/ecgmeta/judges/aggregate.py",
                "src/ecgmeta/ecgerr/consistency.py", "src/ecgmeta/ecgerr/levels.py"]
-REQUIRED_SPLITS = ["dev.csv", "heldout.csv", "e7.csv", "e9.csv", "e7_swap.csv",
-                   # splits/ is frozen at the tag: the E5/E6 sets must exist before it (plus e5.medgemma_subset,
-                   # the fixed MedGemma subset of the reduced E5: 11_run_metric.py --write-medgemma-subset)
-                   "eval5000.csv", "dev_tuning.csv"]
+REQUIRED_SPLITS = ["dev.csv", "heldout.csv", "e7.csv", "e9.csv", "e7_swap.csv"]
+# Derived subset lists (user decision 06/12/2026, RULES §14): drawn by frozen code (splits.make_eval_set /
+# make_dev_tuning_set, 11_run_metric --write-medgemma-subset) with frozen seeds, from triple IDs and strata only
+# (no score). eval5000 needs the full ECGErr incl. the GPU rewrite, so they are created AFTER the tag; the guard
+# allows new files under splits/, and splits._save_derived refuses to overwrite one. Missing -> warning.
+DERIVED_SPLITS = ["eval5000.csv", "dev_tuning.csv"]
 OPTIONAL_SPLITS = ["mimic_dev.csv", "mimic_heldout.csv", "e8.csv"]
 RULES_SECTIONS = ["Phạm vi", "Seed", "Taxonomy", "Ngưỡng chẩn đoán", "Dung sai", "Mức nghiêm trọng", "Trọng số",
                   "FAR", "kiểm định", "ngân sách", "Danh sách metric", "Sai lệch so với kế hoạch"]
@@ -80,12 +82,13 @@ def checks() -> tuple[list[str], list[str]]:
         if str(spec.get("severity_source", "")).startswith("TODO"):
             warn.append(f"taxonomy.yaml: {et} còn severity_source TODO")
     medgemma = str((load_yaml("experiments").get("e5") or {}).get("medgemma_subset") or "")
-    for f in REQUIRED_SPLITS + ([medgemma] if medgemma else []):
+    for f in REQUIRED_SPLITS:
         if not (PATHS.splits_dir / f).exists():
-            how = ("scripts/07_ecgerr.py eval-sets" if f in ("eval5000.csv", "dev_tuning.csv")
-                   else "scripts/11_run_metric.py --write-medgemma-subset" if f == medgemma
-                   else "scripts/03_make_splits.py")
-            block.append(f"thiếu splits/{f} ({how})")
+            block.append(f"thiếu splits/{f} (scripts/03_make_splits.py)")
+    for f in DERIVED_SPLITS + ([medgemma] if medgemma else []):
+        if not (PATHS.splits_dir / f).exists():
+            how = "scripts/07_ecgerr.py eval-sets" if f in DERIVED_SPLITS else "scripts/11_run_metric.py --write-medgemma-subset"
+            warn.append(f"chưa có splits/{f}: tạo sau tag bằng code và seed đã cố định ({how}), commit trước khi chạy held-out")
     for f in OPTIONAL_SPLITS:
         if not (PATHS.splits_dir / f).exists():
             warn.append(f"thiếu splits/{f}")

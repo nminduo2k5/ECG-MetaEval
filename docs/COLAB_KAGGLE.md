@@ -231,28 +231,31 @@ Biến hay dùng trong `STAGE_ENV`:
 
 Làm theo đúng thứ tự. Mỗi lệnh chạy trong Git Bash ở `H:\ecg_metaval`, có `PYTHONPATH=src` phía trước.
 
+Ba danh sách tập con (`eval5000`, `dev_tuning`, `e5_medgemma`) được rút **sau** tag, bằng code và seed đã khóa ở tag,
+chỉ từ ID và tầng, không nhìn điểm nào (RULES.md quyết định 36). Code không cho ghi đè một danh sách đã có.
+
 1. `python scripts/07_ecgerr.py pilot` → `ecgerr/all_generated_pilot.parquet`. Mọi dòng `split=dev`. Đây là cặp cho
    `smoke` và `smoke_e5` (`bench_vllm.py` từ chối file có dòng ngoài dev và bỏ các loại lỗi held-out).
-2. `python scripts/07_ecgerr.py full`, `mimic`, `e8`. Xong trước stage `rewrite` (rewrite đọc các file đó).
+2. Kiểm trước khi đóng băng: `python scripts/04_freeze_rules.py`. Lệnh này chỉ kiểm và tạo gói OSF. Sửa hết mục CHẶN,
+   commit, chạy lại cho tới khi sạch. Cảnh báo "chưa có splits/eval5000.csv ..." là bình thường ở bước này.
+3. Gắn tag (chỉ khi nhóm đồng ý): `python scripts/04_freeze_rules.py --commit`. Lệnh này commit phần còn lại (nếu có)
+   rồi tạo tag `rules-frozen`.
+4. `python scripts/07_ecgerr.py full`, `mimic`, `e8`. Xong trước stage `rewrite` (rewrite đọc các file đó).
    Sau `rewrite` (GPU) và `sync_home.py`: `python scripts/07_ecgerr.py finalize`.
-3. `python scripts/07_ecgerr.py eval-sets` → `splits/eval5000.csv`, `splits/dev_tuning.csv`.
-4. `python scripts/11_run_metric.py --write-medgemma-subset` → `splits/e5_medgemma.csv` (2.000 bộ ba cố định cho
+5. `python scripts/07_ecgerr.py eval-sets` → `splits/eval5000.csv`, `splits/dev_tuning.csv`.
+6. `python scripts/11_run_metric.py --write-medgemma-subset` → `splits/e5_medgemma.csv` (2.000 bộ ba cố định cho
    MedGemma trong E5, rút từ ID, chưa nhìn điểm nào).
-5. Commit ba file tập con:
+7. Commit ba file tập con:
    `git add splits/eval5000.csv splits/dev_tuning.csv splits/e5_medgemma.csv && git commit -m "Add the evaluation subsets"`.
-6. `python scripts/10_build_pairs.py` → `outputs/pairs.parquet` (dữ liệu, không vào git).
-7. Kiểm trước khi đóng băng: `python scripts/04_freeze_rules.py`. Lệnh này chỉ kiểm và tạo gói OSF. Sửa hết mục CHẶN,
-   commit, chạy lại cho tới khi sạch.
-8. Gắn tag: `python scripts/04_freeze_rules.py --commit`. Lệnh này commit phần còn lại (nếu có) rồi tạo tag
-   `rules-frozen`.
-9. Đóng gói lại (`pack_for_gpu.py`) trước mọi stage held-out: bundle cũ không có tag, preflight sẽ FAIL.
+8. `python scripts/10_build_pairs.py` → `outputs/pairs.parquet` (dữ liệu, không vào git).
+9. Đóng gói lại (`pack_for_gpu.py`) trước mọi stage held-out: bundle cũ không có tag hay tập con, preflight sẽ FAIL.
 
 Stage nào chạy được trước tag, stage nào phải chờ (theo `needs_tags` trong `src/ecgmeta/stages.py`):
 
 | Khi nào | Stage |
 |---|---|
 | Trước tag, bất cứ lúc nào | `smoke`, `smoke_e5`, `gen_pilot20`, `gen_e9`, `gen_e7`, `gen_e7_cf`, `train_b`, `rewrite_pilot`, `rewrite` |
-| Trước tag, sau bước 5 và 6 | `judge_tune` (chỉ dev_tuning; cần `splits/dev_tuning.csv` đã commit và `outputs/pairs.parquet`) |
+| Sau bước 7 và 8 | `judge_tune` (chỉ dev_tuning; cần `splits/dev_tuning.csv` đã commit và `outputs/pairs.parquet`) |
 | Sau `rules-frozen` | `encoders_labels`, `rubrics_main`, `transfer_ratescore`, `transfer_crimson`, `transfer_green`, `e5`, `e9_backbones` |
 | Sau `rules-frozen` và `judge-frozen` | `judges_heldout` |
 

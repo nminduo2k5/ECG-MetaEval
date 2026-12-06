@@ -17,7 +17,7 @@ Ví dụ
     python scripts/11_run_metric.py --group rubrics --backbone q30b_4bit --subset e5          # 🖥️ E5 (run0)
     python scripts/11_run_metric.py --group rubrics --backbone medgemma27b_4bit --subset e5_medgemma  # 🖥️ E5 MedGemma
     python scripts/11_run_metric.py --group rubrics --backbone q30b_4bit --subset e9          # 🖥️ H5: báo cáo E9
-    python scripts/11_run_metric.py --write-medgemma-subset    # CPU, ở nhà, TRƯỚC rules-frozen: splits/e5_medgemma.csv
+    python scripts/11_run_metric.py --write-medgemma-subset    # CPU, ở nhà, sau rules-frozen + eval-sets: splits/e5_medgemma.csv
 
 E5 rút gọn (quyết định ngân sách 06/12/2026): backbone main chạy 3 lần (run0 = bước 6 luồng A), backbone khác 1 lần
 (run0), MedGemma chỉ chấm splits/e5_medgemma.csv: 2.000 bộ ba rút từ splits/eval5000.csv bằng seed
@@ -109,7 +109,7 @@ def medgemma_ids() -> set[str]:
     want = set(medgemma_subset_frame()["triple_id"])
     if not p.exists():
         raise SystemExit(f"thiếu splits/{name}: python scripts/11_run_metric.py --write-medgemma-subset "
-                         "(ở nhà, rồi commit TRƯỚC rules-frozen)")
+                         "(ở nhà, rồi commit trước stage held-out đầu tiên)")
     have = set(pd.read_csv(p)["triple_id"])
     if have != want:
         raise SystemExit(f"splits/{name} khác với lần rút từ eval5000.csv (seed e5_medgemma): {len(have ^ want)} "
@@ -129,7 +129,7 @@ def write_medgemma_subset() -> Path:
             return p
         raise SystemExit(f"splits/{name} đã có và khác lần rút: không ghi đè (golden rule 3)")
     sub.to_csv(p, index=False, lineterminator="\n")
-    print(f"-> splits/{name}: {len(sub)} bộ ba (commit file này trước rules-frozen)")
+    print(f"-> splits/{name}: {len(sub)} bộ ba (commit file này trước stage held-out đầu tiên)")
     return p
 
 
@@ -190,7 +190,7 @@ def main() -> None:
     g.add_argument("--metric", nargs="+")
     g.add_argument("--group", choices=sorted(GROUPS))
     g.add_argument("--write-medgemma-subset", action="store_true",
-                   help="ghi splits/<e5.medgemma_subset> (CPU, ở nhà, trước rules-frozen) rồi thoát")
+                   help="ghi splits/<e5.medgemma_subset> (CPU, ở nhà, sau eval-sets) rồi thoát")
     ap.add_argument("--datasets", nargs="+", default=None, choices=ALL_DATASETS)
     ap.add_argument("--split", choices=["dev", "heldout", "none"], default=None)
     ap.add_argument("--subset", choices=["all", "eval5000", "dev_tuning", "e5", "e6", "e5_medgemma", "e9"],

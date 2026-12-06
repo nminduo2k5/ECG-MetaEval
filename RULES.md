@@ -74,7 +74,7 @@ Các file chia dữ liệu nằm trong `splits/`, do `scripts/03_make_splits.py`
 | `e8.csv` | ECG trong tập gốc có báo cáo gốc tiếng Đức (langdetect trên báo cáo đã làm sạch, xác suất ≥ 0,90), trừ báo cáo bị cắt cụt ở 255 ký tự (quyết định 18). Kết quả 04/12: 429 ECG (dev 216, held-out 213). |
 | `eval5000.csv` | 5.000 bộ ba trên ECG held-out, phân tầng theo loại lỗi × cách hiện thực hóa; E5 và E6 dùng chung |
 | `dev_tuning.csv` | ~1.000 bộ ba thuộc ECG dev ∩ loại lỗi dev, dùng để chỉnh ECGJudge |
-| `e5_medgemma.csv` | 2.000 bộ ba rút từ `eval5000.csv` (phân tầng như eval5000, seed `e5_medgemma` = 20261213) cho MedGemma 27B ở E5 rút gọn. Sinh bằng `python scripts/11_run_metric.py --write-medgemma-subset`, commit trước tag; code từ chối file bị sửa tay |
+| `e5_medgemma.csv` | 2.000 bộ ba rút từ `eval5000.csv` (phân tầng như eval5000, seed `e5_medgemma` = 20261213) cho MedGemma 27B ở E5 rút gọn. Sinh sau tag bằng `python scripts/11_run_metric.py --write-medgemma-subset` (quyết định 36), commit trước stage held-out đầu tiên; code từ chối file bị sửa tay |
 
 ## 3. Taxonomy 13 loại lỗi
 
@@ -712,6 +712,11 @@ Các quyết định này cố định cùng file quy tắc.
       - phần lớn báo cáo gốc không phải tiếng Anh. Đề cương ghi "khoảng 71% tiếng Đức và 28% tiếng Anh" theo draft, chưa đối chiếu. Số đo của repo thấp hơn: 41,6% tiếng Đức trên toàn PTB-XL, 30,6% tiếng Đức và 39,9% tiếng Anh ở fold 9–10; nhóm "khác" còn chứa một phần tiếng Đức (mục 15, kiểm tra 2);
       - cột `report` bị cắt ở 255 ký tự: 535 báo cáo dài đúng 255 ký tự và dừng giữa câu (quyết định 18).
     - **Đã chốt (thầy duyệt 06/12/2026):** bỏ phiên bản thứ ba; E8 đã phủ phần này. Ghi một dòng ở mục 16.
+36. **Ba danh sách tập con được rút sau tag `rules-frozen`** (`splits/eval5000.csv`, `splits/dev_tuning.csv`, `splits/e5_medgemma.csv`; nhóm quyết ngày 06/12/2026).
+    - Lý do: `eval5000.csv` rút từ `ecgerr/triples.parquet`, mà file này chỉ có sau khi sinh đủ ECGErr held-out, kể cả phần LLM viết lại (GPU). Đòi có danh sách trước tag thì tag phải chờ GPU.
+    - Cách rút đã khóa ở tag: code (`splits.make_eval_set`, `make_dev_tuning_set`, `11_run_metric.py --write-medgemma-subset`), seed (`seeds.e5_sample`, `seeds.e5_medgemma`) và cỡ (`eval_set`, `dev_tuning`). Chỉ dùng ID và tầng (loại lỗi × cách hiện thực hóa), không đọc điểm metric nào.
+    - Bảo vệ: guard cho thêm file mới vào `splits/` nhưng không cho sửa file đã khóa. `splits._save_derived` không ghi đè một danh sách đã có bằng một lần rút khác. `11_run_metric.py` từ chối `e5_medgemma.csv` không khớp lần rút lại từ `eval5000.csv`. Ba file phải được commit trước stage held-out đầu tiên (preflight kiểm).
+    - `04_freeze_rules.py` chỉ cảnh báo khi thiếu ba file này; các split gốc (dev, held-out, E7, E9) vẫn chặn.
 
 ## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
 

@@ -107,8 +107,9 @@ def test_rules_open_questions_block_the_tag():
     assert "Ngày 06/12/2026 thầy duyệt toàn bộ các mục còn mở (danh sách ở mục 14)" in rules
 
 
-def test_freeze_requires_e5_e6_splits(monkeypatch, tmp_path):
-    """splits/ is frozen at the tag, so eval5000, dev_tuning and the MedGemma subset must exist before it."""
+def test_freeze_warns_on_derived_splits(monkeypatch, tmp_path):
+    """eval5000, dev_tuning and the MedGemma subset are drawn after the tag (decision 06/12/2026): missing -> warning,
+    while the base splits still block."""
     freeze = _script("04_freeze_rules.py", "freeze_rules_04_splits")
 
     from ecgmeta.config import PATHS
@@ -118,15 +119,32 @@ def test_freeze_requires_e5_e6_splits(monkeypatch, tmp_path):
         prompts_dir = PATHS.prompts_dir
 
     P.splits_dir.mkdir()
-    for f in ["dev.csv", "heldout.csv", "e7.csv", "e9.csv", "e7_swap.csv", "eval5000.csv"]:
+    for f in ["dev.csv", "heldout.csv", "e7.csv", "e7_swap.csv", "eval5000.csv"]:
         (P.splits_dir / f).write_text("x\n", encoding="utf-8")
     monkeypatch.setattr(freeze, "PATHS", P())
     monkeypatch.setattr("ecgmeta.judges.rubrics.check_originals", lambda: [])
     monkeypatch.setattr("ecgmeta.metrics.transfer.check_crimson_vendor", lambda: [])
-    block, _ = freeze.checks()
-    miss = [b for b in block if b.startswith("thiếu splits/")]
-    assert miss == ["thiếu splits/dev_tuning.csv (scripts/07_ecgerr.py eval-sets)",
-                    "thiếu splits/e5_medgemma.csv (scripts/11_run_metric.py --write-medgemma-subset)"]
+    block, warn = freeze.checks()
+    assert [b for b in block if b.startswith("thiếu splits/")] == ["thiếu splits/e9.csv (scripts/03_make_splits.py)"]
+    derived = [w for w in warn if w.startswith("chưa có splits/")]
+    assert len(derived) == 2 and "dev_tuning.csv" in derived[0] and "e5_medgemma.csv" in derived[1]
+
+
+def test_derived_split_is_never_overwritten(monkeypatch, tmp_path):
+    import pytest
+
+    from ecgmeta import splits as S
+
+    class P:
+        splits_dir = tmp_path
+
+    monkeypatch.setattr(S, "PATHS", P())
+    a = pd.DataFrame({"triple_id": ["t1", "t2"], "ecg_id": [1, 2]})
+    S._save_derived(a, "eval5000.csv")
+    S._save_derived(a.iloc[::-1], "eval5000.csv")          # same draw, other order: accepted, file unchanged
+    with pytest.raises(RuntimeError):
+        S._save_derived(pd.DataFrame({"triple_id": ["t1", "t3"], "ecg_id": [1, 3]}), "eval5000.csv")
+    assert set(pd.read_csv(tmp_path / "eval5000.csv")["triple_id"]) == {"t1", "t2"}
 
 
 def test_analyze_precision_step_is_dev_only(monkeypatch, capsys):

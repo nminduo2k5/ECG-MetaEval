@@ -25,6 +25,19 @@ def _save(df: pd.DataFrame, name: str) -> None:
     df.to_csv(PATHS.splits_dir / name, index=False)
 
 
+def _save_derived(df: pd.DataFrame, name: str) -> None:
+    """Write a derived subset list (eval5000, dev_tuning) once. These lists are drawn after the rules-frozen tag by
+    frozen code and seeds; an existing list is never overwritten with different content (a different draw means the
+    triples or the code changed: re-freeze per RULES §16 instead)."""
+    p = PATHS.splits_dir / name
+    if p.exists():
+        old = pd.read_csv(p)
+        if list(old.columns) != list(df.columns) or set(old["triple_id"]) != set(df["triple_id"]):
+            raise RuntimeError(f"splits/{name} đã có và khác lần rút mới: không ghi đè (xem RULES.md mục 16)")
+        return
+    _save(df, name)
+
+
 def load_split(name: str) -> pd.DataFrame:
     return pd.read_csv(PATHS.splits_dir / (name if name.endswith(".csv") else f"{name}.csv"))
 
@@ -184,7 +197,7 @@ def make_eval_set(triples: pd.DataFrame) -> pd.DataFrame:
     if len(ev) > cfg["n"]:
         ev = ev.sample(n=cfg["n"], random_state=seed)
     ev = ev[["triple_id", "ecg_id", "error_type", "error_split", "realization"]].sort_values("triple_id")
-    _save(ev, "eval5000.csv")
+    _save_derived(ev, "eval5000.csv")
     return ev
 
 
@@ -198,5 +211,5 @@ def make_dev_tuning_set(triples: pd.DataFrame) -> pd.DataFrame:
     parts = [g.sample(n=min(per, len(g)), random_state=seed) for _, g in dv.groupby(["error_type", "realization"])]
     out = pd.concat(parts) if parts else dv.head(0)
     out = out[["triple_id", "ecg_id", "error_type", "error_split", "realization"]].sort_values("triple_id")
-    _save(out, "dev_tuning.csv")
+    _save_derived(out, "dev_tuning.csv")
     return out
