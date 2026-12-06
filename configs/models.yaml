@@ -97,9 +97,13 @@ transfer_metrics:
     package: green_score         # pip install green-score (kiểm tra tên gói trên PyPI/GitHub)
   ratescore:
     package: RaTEScore           # pip install RaTEScore
-  crimson:
-    status: reconstruction       # TODO: nếu mã/trọng số gốc đã công khai thì thay bằng bản gốc
-    backbone: main
+  crimson:                       # mã gốc + mô hình gốc (RULES.md quyết định 22)
+    hf_id: rajpurkarlab/medgemma-4b-it-crimson
+    revision: 02e8a99bb55fe427bab965222c0c60ee0e76b125
+    package: crimson-score==0.2.2  # chép nguyên vào third_party/crimson_score_0_2_2 (không pip install)
+    api: vllm                    # như CRIMSONScore(api="vllm"), chạy trong tiến trình
+    dtype: auto                  # bfloat16 như gói nếu GPU hỗ trợ (A100, L4); T4 -> --dtype float16 hoặc float32 --tp 2
+    tensor_parallel_size: 1
 
 # Mô hình sinh báo cáo cho E7/E9 (luồng B). Đọc README từng repo để biết định dạng đầu vào.
 report_generators:

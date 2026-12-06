@@ -1,7 +1,14 @@
-# BẢN TÁI TẠO — judge DeepECG-Tok: identified / (identified + missed + hallucinated).
-# Khác bản gốc: từ điển SCP (71 mã) thay ontology 847 thuật ngữ; trường số so bằng code Python với dung sai
-# của DeepECG-Tok (HR ±5 bpm, PR và QT ±20 ms), KHÔNG phải dung sai trong RULES.md.
-# TODO(04/12): đối chiếu prompt gốc trong bài/repo DeepECG-Tok và ghi nguồn.
+# BẢN TÁI TẠO — judge DeepECG-Tok (HeartWise.ai, Montreal Heart Institute; medRxiv 10.64898/2026.07.22.26358591).
+# Prompt judge gốc KHÔNG công khai:
+#   - toàn văn và phụ lục medRxiv bị chặn (403), chưa đọc được;
+#   - trang heartwise.ai/featured-publications/deepecg-tok chỉ mô tả công thức và dung sai;
+#   - repo github.com/HeartWise-AI/ECG_LLM_Judge @eeca37c không có giấy phép nên không chép. Repo này chỉ có prompt
+#     TRÍCH finding và tính F1 − 0,1 × số khẳng định nguy hiểm không có căn cứ, KHÁC công thức của bài.
+# Đã kiểm 04/12/2026, xem prompts/rubrics/original/SOURCES.md.
+# Công thức theo bài: identified / (identified + missed + hallucinated); dung sai HR ±5 bpm, PR và QT ±20 ms.
+# Khác bài gốc:
+#   - từ điển SCP (71 mã) thay ontology 847 thuật ngữ;
+#   - trường số được so bằng code Python với dung sai của DeepECG-Tok, KHÔNG dùng dung sai trong RULES.md.
 ---
 You compare the diagnostic findings of a generated ECG report with those of the ground-truth report.
 Map every finding of each report to the SCP-ECG vocabulary below (use "OTHER:<short name>" if none fits).

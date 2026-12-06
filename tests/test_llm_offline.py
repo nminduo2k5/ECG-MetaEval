@@ -37,13 +37,15 @@ def test_cache_key_tracks_prompt(tmp_path):
 def test_rubric_parse_and_retry(sandbox):
     from ecgmeta.metrics.base import get_metric
 
-    answers = iter(['not json', '{"score": 80}'] * 10)
-    fake = FakeLLM(lambda r: '{"score": 80}' if "previous" in json.dumps(r.messages) or "valid JSON" in json.dumps(r.messages)
-                   else next(answers))
+    good = json.dumps({"Diagnosis": {"Score": 8, "Explanation": "x"}, "Form": {"Score": 6, "Explanation": "y"},
+                       "Rhythm": {"Score": 10, "Explanation": "z"}})  # the original prompt's output format
+    answers = iter(['not json', good] * 10)
+    fake = FakeLLM(lambda r: good if "valid JSON" in json.dumps(r.messages) else next(answers))
     m = get_metric("report_score", client=fake)
     res = m.score_batch(["Sinus rhythm.", "Atrial fibrillation."], ["Sinus rhythm.", "Sinus rhythm."])
-    assert all(r.score is not None for r in res)
-    assert all(0.0 <= r.score <= 1.0 for r in res)
+    assert [r.score for r in res] == [pytest.approx(0.8)] * 2  # mean 8/10, as eval_report.compute_score (80/100)
+    assert sum(bool(r.raw.get("retried")) for r in res) == 1 and fake.calls == 3  # one bad answer -> one retry
+    assert all(r.raw["report_score_0_100"] == pytest.approx(80) for r in res)
 
 
 def _judge_answer(req: Request) -> str:

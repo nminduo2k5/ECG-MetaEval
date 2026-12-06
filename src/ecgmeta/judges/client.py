@@ -2,7 +2,8 @@
 
 * temperature 0 by default, many concurrent requests (vLLM batches them)
 * every call is logged verbatim (prompt, output, tokens, latency, seed, model) - golden rule 3
-* optional structured output (JSON schema) via response_format or vLLM guided_json
+* optional structured output: JSON schema (response_format or vLLM guided_json), or plain JSON mode
+  (response_format {"type": "json_object"}) when an original metric used it
 * resumable: callers pass a `key`; keys already present in the log directory are skipped
 """
 from __future__ import annotations
@@ -28,14 +29,17 @@ class Request:
     max_tokens: int = 768
     seed: int | None = 0
     json_schema: dict | None = None
+    json_mode: bool = False  # response_format {"type": "json_object"} (ignored when json_schema is set)
     meta: dict[str, Any] = field(default_factory=dict)
 
     @property
     def ckey(self) -> str:
-        """Cache key = logical key + hash of everything sent to the model. A changed prompt, schema,
+        """Cache key = logical key + hash of everything sent to the model. A changed prompt, schema, JSON mode,
         temperature, seed or token cap is therefore a NEW call (tuning never reuses stale outputs)."""
-        payload = json.dumps([self.messages, self.temperature, self.max_tokens, self.seed, self.json_schema],
-                             sort_keys=True, ensure_ascii=False)
+        sent: list[Any] = [self.messages, self.temperature, self.max_tokens, self.seed, self.json_schema]
+        if self.json_mode:  # appended only when set: keys of every other request stay as before
+            sent.append("json_object")
+        payload = json.dumps(sent, sort_keys=True, ensure_ascii=False)
         return f"{self.key}#{text_key(payload)[:12]}"
 
 
@@ -88,6 +92,8 @@ class LLMClient:
             else:
                 kwargs["response_format"] = {"type": "json_schema",
                                              "json_schema": {"name": "output", "schema": req.json_schema}}
+        elif req.json_mode and self.structured_output != "none":
+            kwargs["response_format"] = {"type": "json_object"}
         if extra:
             kwargs["extra_body"] = extra
         err = None
@@ -122,7 +128,7 @@ class LLMClient:
                 buffer.append({
                     "key": resp.key, "ckey": rq.ckey, "model": self.model, "base_url": self.base_url,
                     "messages": rq.messages, "temperature": rq.temperature, "max_tokens": rq.max_tokens,
-                    "seed": rq.seed, "json_schema": rq.json_schema is not None,
+                    "seed": rq.seed, "json_schema": rq.json_schema is not None, "json_mode": rq.json_mode,
                     "output": resp.text, "ok": resp.ok, "error": resp.error,
                     "prompt_tokens": resp.prompt_tokens, "completion_tokens": resp.completion_tokens,
                     "latency_s": round(resp.latency_s, 4), "finish_reason": resp.finish_reason, "meta": resp.meta,

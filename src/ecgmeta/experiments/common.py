@@ -11,8 +11,9 @@ from ..metrics.pairs import load_pairs
 from ..metrics.runner import load_scores
 from ..stats.core import far_delta
 
-RECONSTRUCTED = {"f1_ecgbert", "ce_f1", "deepecgtok", "report_score", "gem_grounded", "ecg_llm", "crimson_repro"}
-LLM_METRICS = {"ce_f1", "report_score", "gem_grounded", "deepecgtok", "ecg_llm", "crimson_repro", "ecgjudge",
+# report_score, gem_grounded, ecg_llm: original prompts (prompts/rubrics/original); crimson: original code + model
+RECONSTRUCTED = {"f1_ecgbert", "ce_f1", "deepecgtok"}
+LLM_METRICS = {"ce_f1", "report_score", "gem_grounded", "deepecgtok", "ecg_llm", "ecgjudge",
                "single_same_info", "single_with_tool", "single_same_budget"}
 
 

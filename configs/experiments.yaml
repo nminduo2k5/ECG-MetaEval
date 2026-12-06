@@ -66,4 +66,6 @@ ecgjudge:
 
 rubrics:
   max_tokens: 768
+  # Bản gốc gọi GPT-4o không giới hạn token; đặt đủ rộng để JSON không bị cắt (GEM: 8 tiêu chí, nhiều mục / tiêu chí)
+  max_tokens_by_metric: {gem_grounded: 4096, report_score: 1024}
   temperature: 0.0

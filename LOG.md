@@ -2,6 +2,26 @@
 
 Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (mục 11 của kế hoạch). Đây là nguồn để viết phần Methods và mục "Sai lệch so với kế hoạch" trong `RULES.md`. Khi sửa `configs/consistency.yaml` hay template, ghi cả lý do và tỷ lệ giữ lại trước và sau khi sửa.
 
+## 06/12/2026
+
+- **Đã làm**:
+  - Thay prompt rubric bằng bản gốc (đã tìm và kiểm ngày 04/12, nguồn ở `prompts/rubrics/original/SOURCES.md`):
+    - Report Score (PULSE), GEM / ECG-R1, ECG-LLM gửi đúng prompt gốc, đúng khung đầu vào và cách gọi, tính điểm như mã gốc (`src/ecgmeta/judges/rubrics.py`);
+    - sha256 của từng file gốc được kiểm trong test, và `04_freeze_rules.py` chặn đóng băng nếu file bị sửa;
+    - CE-F1 và DeepECG-Tok không có bản gốc công khai nên giữ bản tái tạo. Đầu mỗi file ghi nguồn đã kiểm và chỗ khác bài gốc.
+  - CRIMSON: bỏ bản tái tạo `crimson_repro`, dùng mã gốc `crimson-score` 0.2.2 chép nguyên vào `third_party/` cùng mô hình gốc, metric `crimson` (quyết định 22). Thêm `scripts/14_crimson_smoke.py`: phải chạy và đạt trên đúng GPU + dtype trước khi chấm thật.
+  - Ghi quyết định 21 (điểm GEM = DiagnosisAccuracy), 22 (CRIMSON gốc, dtype trên T4), 23 (ECG-LLM bỏ khối PTB-XL) vào `RULES.md` mục 14; sửa bảng metric mục 11.
+  - `max_tokens` riêng cho GEM (4096) và Report Score (1024), vì bản gốc gọi GPT-4o không giới hạn và JSON 8 tiêu chí của GEM dài.
+  - Kiểm lại toàn bộ PTB-XL bằng `scripts/verify_data.py`: 87.203/87.203 tệp khớp SHA256.
+  - Kết quả `pytest`: 80 qua, 1 bỏ qua.
+- **Gặp**:
+  - Máy không có GPU. Mọi bước GPU chạy trên Colab/Kaggle (T4 16 GB, không có bfloat16, phiên tối đa ~12 giờ).
+  - `scripts/11_run_metric.py` truyền tham số backbone cho mọi metric có `uses_llm`, kể cả GREEN, nên `--group transfer` sẽ dừng vì TypeError. Đã tách cờ `uses_backbone` (judge chạy qua server) khỏi `in_process_vllm` (metric tự nạp mô hình, như CRIMSON). Có test.
+  - Mô hình của CRIMSON trên HF có file `model.safetensors.index.json` cũ, trỏ tới các shard không tồn tại. `hf_pin.py` lấy riêng `model.safetensors` và tải cả `chat_template.jinja`.
+- **Quyết định**:
+  - E5 chỉ gồm #8–#12, đúng kế hoạch ("phần LLM của #14 nếu tái tạo"): CRIMSON chạy mô hình riêng, không đổi backbone.
+  - Nhóm `transfer` = GREEN, RaTEScore, CRIMSON. Trong `gpu_queue_A.sh`, CRIMSON chạy ở tiến trình riêng, sau bước chạy thử.
+
 ## 04/12/2026
 
 - **Đã làm**:

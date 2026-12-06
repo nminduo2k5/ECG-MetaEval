@@ -1,14 +1,22 @@
-# BẢN TÁI TẠO — CE-F1 kiểu ECG-Chat: LLM mở gán nhãn Disease / Form / Rhythm cho TỪNG báo cáo, rồi tính F1.
-# TODO(04/12): đối chiếu cách gán nhãn của ECG-Chat; ghi nguồn.
+# BẢN TÁI TẠO — CE (clinical efficacy) kiểu ECG-Chat (Zhao et al., arXiv 2408.08849v2, mục V-C, Bảng II).
+# Bài gốc chỉ nói: "CE includes Precision, Recall and F1 score, where the labels of text reports are annotated by GPT-4".
+# Nhóm nhãn theo bài: Disease = 40 mã chẩn đoán PTB-XL không trùng Form; Form 19; Rhythm 12.
+# DIG, LNGQT, NDT, NST_ vừa là chẩn đoán vừa là form nên tính vào Form. Code: judges/rubrics.py ce_group.
+# Prompt gán nhãn và mã đánh giá KHÔNG công khai: README github.com/YubaoZhao/ECG-Chat @3e4fe38 ghi "coming soon".
+# Đã kiểm 04/12/2026, xem prompts/rubrics/original/SOURCES.md.
+# Khác bài gốc:
+#   - backbone mở thay GPT-4;
+#   - F1 tính cho từng cặp (trung bình 3 nhóm) thay vì P/R/F1 trên cả tập;
+#   - mã được xếp lại vào nhóm đúng, mã lạ bị bỏ và được đếm trong raw.
 ---
-Label one ECG report with SCP-ECG codes, in three groups:
-- disease: diagnostic codes (kind = diagnostic in the list);
-- form: waveform / morphology codes (kind = form);
-- rhythm: rhythm codes (kind = rhythm).
+Label one ECG report with PTB-XL SCP-ECG statement codes, in three groups:
+- disease: diagnostic statements (group = disease in the list);
+- form: waveform / morphology statements (group = form);
+- rhythm: rhythm statements (group = rhythm).
 Include only findings the report states as PRESENT (ignore findings stated as absent). Use only codes from the list.
 
-SCP-ECG codes (code | kind | description):
-$SCP_LIST
+PTB-XL statement codes (code | group | description):
+$CE_LIST
 
 Return only JSON: {"disease": [codes], "form": [codes], "rhythm": [codes]}
 

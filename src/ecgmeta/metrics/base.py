@@ -20,6 +20,8 @@ class Metric:
     family: str = "text"
     reconstruction: bool = False
     uses_llm: bool = False
+    uses_backbone: bool = False  # LLM judge on a served backbone: takes backbone / base_url / run
+    in_process_vllm: bool = False  # loads its own model with vLLM: takes dtype / tensor_parallel_size
 
     def config(self) -> dict[str, Any]:
         """Everything that defines the metric's behaviour (logged with each run)."""

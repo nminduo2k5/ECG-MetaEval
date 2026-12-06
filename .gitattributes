@@ -3,3 +3,6 @@
 *.png binary
 *.xlsx binary
 *.parquet binary
+# Bản sao nguyên byte, sha256 được kiểm (SOURCES.md, NGUON.md): git không được đổi ký tự xuống dòng
+prompts/rubrics/original/** -text
+third_party/** -text

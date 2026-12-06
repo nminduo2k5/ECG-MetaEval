@@ -21,6 +21,7 @@ accelerate
 krippendorff
 matplotlib
 openai
+jinja2
 langdetect
 openpyxl
 pytest

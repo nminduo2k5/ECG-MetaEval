@@ -16,7 +16,7 @@ from ecgmeta.config import PATHS
 from ecgmeta.guard import JUDGE_TAG, RULES_TAG, tag_exists
 
 RESULTS: list[tuple[str, str, str]] = []
-RECONSTRUCTED = ["f1_ecgbert", "ce_f1", "deepecgtok", "crimson_repro", "report_score", "gem_grounded", "ecg_llm"]
+RECONSTRUCTED = ["f1_ecgbert", "ce_f1", "deepecgtok"]  # = experiments.common.RECONSTRUCTED
 
 
 def record(item: str, status: str, detail: str = "") -> None:

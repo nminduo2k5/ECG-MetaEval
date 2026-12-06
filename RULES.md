@@ -220,32 +220,39 @@ JSON hỏng thì thử lại 1 lần. Nếu vẫn hỏng, tính như "không ph�
 | 5 | BERTScore | Nhúng | BiomedBERT (`microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext`), layer 12, F1; `FacebookAI/xlm-roberta-large` (layer 17) cho E8 |
 | 6 | SCP-label F1 | Nhãn | Bộ trích B → F1 giữa tập mã |
 | 7 | F1-ECGBERT (bản tái tạo nếu không có trọng số gốc) | Nhãn | 4 đầu superclass/subclass/rhythm/form |
-| 8 | CE-F1 kiểu ECG-Chat (bản tái tạo) | Nhãn | LLM gán nhãn Disease/Form/Rhythm cho cả hai báo cáo → F1 |
-| 9 | Report Score (PULSE, ECG-Bench) | Judge ECG | Prompt gốc + backbone mở |
-| 10 | Rubric Grounded ECG Understanding (GEM, ECG-R1) | Judge ECG | Chỉ tiêu chí áp được cho so sánh hai báo cáo |
+| 8 | CE-F1 kiểu ECG-Chat (bản tái tạo) | Nhãn | Backbone chính gán mã PTB-XL cho từng báo cáo (một lần mỗi văn bản). Mã được xếp vào Disease (40) / Form (19) / Rhythm (12) theo Bảng II của bài. F1 từng nhóm rồi lấy trung bình |
+| 9 | Report Score (PULSE, ECG-Bench) | Judge ECG | Prompt gốc `report_eval_prompt` + khung đầu vào của `eval_report.py`, JSON mode, backbone mở. Điểm = trung bình Score các khía cạnh × 10 (0–100), lưu ở thang 0–1 |
+| 10 | Rubric Grounded ECG Understanding (GEM, ECG-R1) | Judge ECG | Prompt gốc của GEM gửi nguyên (tiêu chí 1–3 trùng từng chữ với ECG-R1). Điểm = DiagnosisAccuracy (quyết định 21); 8 tiêu chí lưu trong raw |
 | 11 | Judge DeepECG-Tok (bản tái tạo) | Judge ECG | identified/(identified+missed+hallucinated); từ điển SCP; HR ±5 bpm, PR/QT ±20 ms |
-| 12 | Rubric ECG-LLM | Judge ECG | Correctness/completeness/specificity thang 0–2 |
+| 12 | Rubric ECG-LLM | Judge ECG | Prompt gốc (system + user, Suppl. 15), bỏ khối chỉ dành cho PTB-XL (quyết định 23). Điểm = (correctness + completeness + specificity) / 6 |
 | 13 | GREEN | Chuyển từ X-quang | `StanfordAIMI/GREEN-RadLlama2-7b` |
-| 14 | CRIMSON (bản tái tạo nếu chưa công khai) | Chuyển từ X-quang | Theo mô tả bài, backbone chính |
+| 14 | CRIMSON | Chuyển từ X-quang | Mã gốc `crimson-score==0.2.2` (chép nguyên vào `third_party/`) + mô hình gốc `rajpurkarlab/medgemma-4b-it-crimson`, chạy bằng vLLM (quyết định 22) |
 | 15 | RaTEScore | Chuyển từ X-quang | Gói công khai của tác giả |
 | 16 | Struct-Rule | Luật | Bộ trích B + regex số đo + bảng luật; trọng số mục 7 |
 | 17 | ECGJudge | Đa tác tử | 6 agent LLM + tổng hợp tất định (mục 10) |
 
 Metric tái tạo luôn mang chữ **"bản tái tạo"** trong mọi bảng và hình. Code tự thêm nhãn này.
 
-> **Giá trị tạm:** prompt của #9, #10, #12, #14 trong `prompts/rubrics/` hiện là bản viết lại theo mô tả. Sẽ thay bằng prompt gốc (appendix bài báo hoặc repo) trước khi chạy backbone chính (10/12). Nếu không tìm được bản gốc, giữ bản hiện tại và ghi "bản tái tạo theo mô tả".
+Prompt gốc của #9, #10, #12 nằm ở `prompts/rubrics/original/`:
+- chép nguyên văn, nguồn và sha256 ghi trong `SOURCES.md`;
+- `scripts/04_freeze_rules.py` chặn đóng băng nếu file nào bị sửa; mã CRIMSON chép nguyên cũng vậy.
+
+#8 và #11 không có bản gốc công khai (đã tìm ngày 04/12, chi tiết trong `SOURCES.md`). Vì vậy giữ bản tái tạo và luôn ghi "bản tái tạo".
 
 **Backbone judge** (ghi tên, revision HF và mức nén vào `configs/models.yaml`):
 
 - ~8B full precision: Qwen3-8B, là backbone chính.
 - ~14B 8-bit: Qwen3-14B FP8. So mức nén với Qwen3-14B 4-bit (AWQ).
 - ~30B 4-bit: Qwen3-30B-A3B, bản GPTQ-Int4 chính thức của Qwen (`Qwen/Qwen3-30B-A3B-GPTQ-Int4`). Cùng thế hệ Qwen3 (04/2025) với 8B / 14B. Qwen không phát hành bản AWQ của 30B-A3B.
-- Phiên bản (commit Hugging Face) của mọi mô hình ghi trong `configs/models.yaml`, tra ngày 04/12. Mô hình chạy qua vLLM nhận `--revision` và `--tokenizer-revision`; mô hình nạp trong Python (BERTScore, bộ B, GREEN) nạp từ snapshot của đúng commit đó (`src/ecgmeta/hf_pin.py`).
+- Phiên bản (commit Hugging Face) của mọi mô hình ghi trong `configs/models.yaml`, tra ngày 04/12. Mô hình chạy qua vLLM nhận `--revision` và `--tokenizer-revision`; mô hình nạp trong Python (BERTScore, bộ B, GREEN, CRIMSON) nạp từ snapshot của đúng commit đó (`src/ecgmeta/hf_pin.py`).
 - MedGemma 27B 4-bit.
 
 **Mô hình viết lại** phải khác họ với mọi judge: Llama-3.1-8B-Instruct. Họ thứ ba (~10% bộ ba, để kiểm tra hiệu ứng tự ưu tiên): Mistral-7B-Instruct-v0.3.
 
-Mọi lần gọi judge dùng temperature 0 (trừ đối chứng cùng ngân sách) và JSON schema (structured output). Với Qwen3 thì tắt chế độ "thinking".
+Mọi lần gọi judge dùng temperature 0, trừ đối chứng cùng ngân sách. Với Qwen3 thì tắt chế độ "thinking". Định dạng đầu ra:
+- ECGJudge và các judge đơn dùng JSON schema (structured output).
+- Rubric dùng prompt gốc gọi giống bản gốc. Report Score dùng JSON mode như `eval_report.py`. GEM và ECG-LLM không ép định dạng; code đọc JSON từ câu trả lời (GEM nhận cả dict kiểu Python vì prompt của GEM in mẫu bằng nháy đơn).
+- Câu trả lời không đọc được thì hỏi lại một lần. Bản gốc không hỏi lại: đây là phần thêm của ta.
 
 > **Giá trị tạm:** `revision` của mọi mô hình. Sẽ điền commit hash Hugging Face trước lần chạy đầu tiên của từng mô hình.
 
@@ -404,6 +411,36 @@ Các quyết định này cố định cùng file quy tắc.
       - template, ngân hàng câu và câu đối chứng không bao giờ viết ra chúng;
       - C⁺ hay C⁻ chứa cụm loại này mà R không có thì không được giữ. Luật này chặn LLM tự thêm "normal". R của ECGErr-MIMIC là văn bản máy thật, nên cụm có sẵn trong R vẫn được phép.
     - Một mục `render_exclude` không phải là cụm của chính mã đó, hoặc làm mã không còn cụm nào để viết, thì code báo lỗi ngay khi nạp.
+
+21. **Điểm của rubric GEM / ECG-R1** (`GEMGrounded`, `gem_items`, `gem_aggregate` trong `src/ecgmeta/judges/rubrics.py`):
+    - Kế hoạch (dòng 225) chỉ nói "chỉ tiêu chí áp được cho so sánh hai báo cáo". Prompt gốc chấm 8 tiêu chí.
+    - Chọn DiagnosisAccuracy: tỷ lệ mục chẩn đoán có Score > 0, như notebook `process_grounding_scores.ipynb` của GEM (`compute_metrics.py` của ECG-R1 tính cùng cách). Đây là tiêu chí duy nhất vừa so chẩn đoán của hai báo cáo vừa có thang chuẩn hóa.
+    - Không chọn các tiêu chí khác:
+      - AnalysisCompleteness, AnalysisRelevance cộng điểm thô theo số mục, nên phụ thuộc độ dài báo cáo;
+      - LeadAssessmentCoverage, LeadAssessmentAccuracy chấm phân tích từng chuyển đạo, mà báo cáo PTB-XL không có phần này;
+      - GroundedECGUnderstanding, EvidenceBasedReasoning, RealisticDiagnosticProcess chấm cách lập luận của bản sinh, không so với tham chiếu.
+    - Vẫn gửi nguyên prompt 8 tiêu chí để mô hình chấm trong cùng ngữ cảnh như bản gốc. Cả 8 tiêu chí, gộp như notebook, được lưu trong `raw` để phân tích phụ.
+22. **CRIMSON dùng mã và mô hình gốc** (`CRIMSONMetric` trong `src/ecgmeta/metrics/transfer.py`; nguồn ở `third_party/crimson_score_0_2_2/NGUON.md`):
+    - Kế hoạch: "mã/trọng số gốc nếu đã công khai; nếu chưa, tái tạo". Ngày 04/12, cả mã (`crimson-score` 0.2.2, MIT) và mô hình chấm đã fine-tune (`rajpurkarlab/medgemma-4b-it-crimson` @ `02e8a99b`) đều công khai. Vì vậy bỏ bản tái tạo `crimson_repro`.
+    - Mã được chép nguyên vào repo, sha256 kiểm mỗi lần nạp. Không `pip install` vì gói đòi Python ≥ 3.12 và torch ≥ 2.10, xung khắc với môi trường chính.
+    - Chạy như đường `api="vllm"` của gói:
+      - cùng system prompt; prompt không có các mục hướng dẫn (gói tự bỏ với mô hình mặc định);
+      - greedy, `max_tokens` 8192, `max_model_len` 8192;
+      - cùng bộ đọc JSON và công thức điểm.
+    - Câu trả lời không đọc được thì điểm rỗng, như gói. Văn bản thô vẫn được lưu.
+    - **Chỗ khác duy nhất có thể có là dtype.** Gói cố định bfloat16, cần GPU có compute capability ≥ 8.0 (A100, L4). T4 của Colab/Kaggle chỉ có 7.5.
+      - Ưu tiên GPU có bfloat16 (Colab L4/A100): khi đó giống hệt gói.
+      - Chỉ có T4 thì dùng float32 chia trên 2 GPU (`--dtype float32 --tp 2`, Kaggle 2×T4), hoặc float16 trên 1 GPU. Mô hình họ Gemma có thể tràn số ở float16.
+      - Trước khi chấm thật, chạy `scripts/14_crimson_smoke.py` trên đúng GPU và dtype đó. Không đạt thì không chấm bằng dtype đó.
+      - dtype nằm trong config (`dtype` cạnh `dtype_upstream`), nên điểm của hai dtype không bao giờ trộn. Tên GPU ghi trong `meta` của từng dòng.
+      - Nếu có GPU bfloat16, chạy thêm `--dev-pairs 200` ở cả hai dtype rồi `--compare` để đo độ lệch, và ghi kết quả vào LOG.md.
+    - CRIMSON không thuộc E5. E5 đổi backbone của các rubric (#8–#12; #14 chỉ khi phải tái tạo), còn CRIMSON chạy mô hình riêng.
+    - CRIMSON được viết cho báo cáo X-quang (prompt nói "radiology"). Đó chính là phép chuyển miền cần đo, nên không sửa prompt.
+23. **Prompt ECG-LLM bỏ khối PTB-XL** (`ecg_llm_system` trong `src/ecgmeta/judges/rubrics.py`):
+    - System prompt của bài có một khối mà bài tự đánh dấu "#Added only for PTB-XL evaluation". Khối này bảo judge lấy báo cáo gốc làm tham chiếu chính và bản tiếng Anh chỉ để dịch, tức là cần hai trường tham chiếu.
+    - Tham chiếu của ta chỉ có một báo cáo (đã làm sạch, quyết định 18). E8 so tham chiếu tiếng Anh với tiếng Đức theo cách riêng.
+    - Vì vậy dùng system prompt mà bài dùng cho các bộ dữ liệu khác: bỏ khối đó và một dòng trống sau nó. Code báo lỗi nếu file có cấu trúc khác dự kiến.
+    - Bài không định nghĩa `total_score` trong mẫu JSON nên không dùng. Điểm = (correctness + completeness + specificity) / 6.
 
 ## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
 

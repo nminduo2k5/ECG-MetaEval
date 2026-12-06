@@ -6,8 +6,9 @@
     python scripts/04_freeze_rules.py --commit --force   # cố định dù còn mục CHẶN (ghi rõ lý do vào RULES.md)
 
 Mục CHẶN: thiếu RULES.md / dòng "đã duyệt ngày 03/12/2026"; taxonomy còn split TODO; thiếu splits dev/held-out;
-cột PTB-XL+ chưa verified. Mục CẢNH BÁO (được phép, nhưng ghi "giá trị tạm ... trước ngày ..." trong RULES.md):
-số trang AHA, revision mô hình, prompt rubric gốc.
+cột PTB-XL+ chưa verified; prompt gốc (prompts/rubrics/original) hoặc mã CRIMSON chép nguyên bị sửa (sha256).
+Mục CẢNH BÁO (được phép, nhưng ghi "giá trị tạm ... trước ngày ..." trong RULES.md): số trang AHA, revision mô
+hình, TODO trong prompt rubric.
 """
 from __future__ import annotations
 
@@ -65,9 +66,15 @@ def checks() -> tuple[list[str], list[str]]:
     n_rev = len(re.findall(r"revision:\s*TODO", mdl))
     if n_rev:
         warn.append(f"models.yaml: {n_rev} revision còn TODO (điền commit hash HF trước khi chạy mô hình)")
-    n_recon = sum("BẢN TÁI TẠO" in p.read_text(encoding="utf-8") for p in (PATHS.prompts_dir / "rubrics").glob("*.txt"))
-    if n_recon:
-        warn.append(f"prompts/rubrics: {n_recon} prompt vẫn là bản tái tạo (thay bằng prompt gốc nếu tìm được, trước khi chạy)")
+    from ecgmeta.judges.rubrics import check_originals
+    from ecgmeta.metrics.transfer import check_crimson_vendor
+
+    block += [f"prompt gốc bị sửa: {b}" for b in check_originals()]
+    block += [f"mã CRIMSON gốc bị sửa: {b}" for b in check_crimson_vendor()]
+    # bản tái tạo (ce_f1, deepecgtok) là có chủ ý: bản gốc không công khai (prompts/rubrics/original/SOURCES.md)
+    n_todo = [p.name for p in (PATHS.prompts_dir / "rubrics").glob("*.txt") if "TODO" in p.read_text(encoding="utf-8")]
+    if n_todo:
+        warn.append(f"prompts/rubrics: còn TODO trong {', '.join(n_todo)}")
     return block, warn
 
 
@@ -113,8 +120,8 @@ def main() -> None:
     if tag_exists(RULES_TAG):
         raise SystemExit(f"Tag {RULES_TAG} đã tồn tại: quy tắc đã cố định. Mọi thay đổi sau đó ghi vào "
                          "RULES.md mục 'Sai lệch so với kế hoạch'.")
-    r = git("add", "RULES.md", "configs", "splits", "prompts", "src", "scripts", "tests", "pyproject.toml",
-            "requirements.txt", ".gitignore", "README.md", "LOG.md")
+    r = git("add", "RULES.md", "configs", "splits", "prompts", "src", "scripts", "tests", "third_party",
+            "pyproject.toml", "requirements.txt", ".gitignore", "README.md", "LOG.md")
     if r.returncode != 0:
         raise SystemExit(r.stderr)
     r = git("commit", "-m", f"Freeze rules {dt.date.today():%Y-%m-%d}")

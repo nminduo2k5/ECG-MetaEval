@@ -1,0 +1,31 @@
+GROUND TRUTH:
+{gt}
+
+MODEL ANSWER:
+{pred}
+
+Score independently.
+
+Correctness:
+2 = main ECG interpretation is clinically correct or nearly correct.
+1 = partially correct: some main findings are correct, but there is an important wrong or missing conclusion.
+0 = mostly incorrect, or the main diagnosis conclusion is wrong.
+
+Completeness:
+2 = all or nearly all important GT diagnoses are present.
+1 = at least one important GT diagnosis is present, but relevant GT findings are missing.
+0 = no clinically meaningful GT diagnosis is present.
+
+Specificity:
+2 = nearly all model diagnoses are supported by or compatible with GT.
+1 = mixed answer: some supported diagnoses plus unsupported or wrong extras.
+0 = mostly unsupported or dominated by wrong diagnoses.
+
+Return JSON exactly:
+{{
+  "correctness": int,
+  "completeness": int,
+  "specificity": int,
+  "total_score": int,
+  "notes": "reason"
+}}

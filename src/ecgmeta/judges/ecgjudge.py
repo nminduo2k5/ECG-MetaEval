@@ -63,6 +63,7 @@ def _fmt_meas(ms: list[dict], fields: tuple[str, ...] | None = None) -> str:
 
 class _JudgeBase(Metric):
     uses_llm = True
+    uses_backbone = True
 
     def __init__(self, backbone: str = "main", base_url: str = "http://localhost:8000/v1", run: int = 0,
                  client: LLMClient | None = None, temperature: float | None = None, seed: int | None = None) -> None:

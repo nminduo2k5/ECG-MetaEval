@@ -21,7 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 metrics = ["sacrebleu==2.6.0", "rouge-score==0.1.2", "nltk>=3.8", "bert-score>=0.3.13"]
 data = ["wfdb>=4.1", "langdetect>=1.0.9", "matplotlib>=3.7", "openpyxl>=3.1"]
-llm = ["openai>=1.40"]
+llm = ["openai>=1.40", "jinja2>=3.1"]
 train = ["transformers>=4.44", "datasets>=2.20", "accelerate>=0.33", "torch>=2.2"]
 stats = ["krippendorff>=0.6"]
 dev = ["pytest>=8"]

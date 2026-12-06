@@ -32,8 +32,10 @@ if want 6; then
 fi
 
 if want 7; then
-  step "7 A: GREEN, RaTEScore (mô hình riêng của từng metric; CRIMSON tái tạo đã chạy ở bước 6)"
-  python scripts/11_run_metric.py --group transfer
+  step "7 A: GREEN, RaTEScore, CRIMSON (mô hình riêng của từng metric)"
+  python scripts/11_run_metric.py --metric green ratescore
+  python scripts/14_crimson_smoke.py    # dừng hàng đợi nếu dtype của GPU này làm hỏng CRIMSON (quyết định 22)
+  python scripts/11_run_metric.py --metric crimson   # tiến trình riêng: vLLM giữ GPU tới khi thoát
 fi
 
 if want 8; then
