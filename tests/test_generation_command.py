@@ -51,7 +51,8 @@ def test_batch_command_logs_items_and_resumes(sandbox, tmp_path, monkeypatch):
     assert good["text"].endswith("| Write a report.") and good["revision"] == "abc"
     item = json.loads((PATHS.generation_dir / "tmp" / "FAKE" / out1.stem / "manifest.jsonl").read_text(
         encoding="utf-8").splitlines()[0])
-    assert set(item) == {"key", "ecg_id", "condition", "source_ecg_id", "image", "signal", "out", "generation"}
+    assert set(item) == {"key", "ecg_id", "condition", "source_ecg_id", "image", "signal", "wfdb", "input_id", "out",
+                         "generation"}
 
     out2 = G.generate_command("FAKE", man, f'"{py}" "{script}" {{manifest}} -', poll_s=0.05)   # resume
     assert out2 != out1

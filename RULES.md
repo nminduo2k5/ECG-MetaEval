@@ -562,6 +562,24 @@ Các quyết định này cố định cùng file quy tắc.
     - Pilot chạy lại ngày 06/12; bản cũ lưu ở `ecgerr/archive/20261206-120808/`. Bản mới không còn bộ ba nào thuộc hai trường hợp trên. Tỷ lệ giữ lại của kiểm tra A vẫn 100% ở mọi ô template / ngân hàng câu.
     - Tắt từng luật: bỏ LAFB, LPFB khỏi `measurement_exclude_codes.QRS`; đặt `measurement_min_age_exclusive: null`.
 
+26. **ECG-R1: phần được chấm là báo cáo** (`report_part` trong `configs/models.yaml`; `report_text` trong `src/ecgmeta/generation/run_generators.py`). **Đề xuất, chờ thầy xác nhận trước khi gắn tag.**
+    - Đầu ra của ECG-R1 gồm khối `<think>` (6 bước suy luận), một đoạn tóm tắt và nhãn trong `<answer>`. Tác giả chấm toàn bộ chuỗi này. PULSE và GEM chỉ viết văn xuôi.
+    - Đề xuất: báo cáo = phần sau `</think>` (tóm tắt + nhãn, bỏ thẻ `<answer>`), để ba mô hình được so trên cùng loại văn bản và để metric chữ không bị khối suy luận kéo điểm. Toàn bộ đầu ra vẫn lưu trong log thô và cột `text_full`.
+    - Đầu ra không đóng `</think>` (vòng lặp chạm `max_new_tokens`) không có báo cáo: ghi vào `outputs/generation/reports_unusable.csv`, không chấm, không bỏ âm thầm.
+    - Phương án khác: `report_part: full` (đúng giao thức của tác giả).
+
+27. **Đầu vào của mô hình sinh báo cáo** (`src/ecgmeta/generation/inputs.py`; `render_profiles`, `inputs` trong `configs/models.yaml`; wrapper ở `scripts/generators/`):
+    - Mỗi mô hình nhận ảnh vẽ bằng công cụ vẽ của chính nó, không phải ảnh của dự án:
+      - PULSE: ECG-image-kit v1.0.0 (27b90f5), 3x4 + dải lead II, không header. Repo PULSE không công bố cách vẽ (issue #9 chưa trả lời), đây là "ảnh chuẩn" theo phụ lục C của bài. Vẽ 100 dpi (1100x850) vì ảnh ECGBench rộng 800–1200 px.
+      - GEM và ECG-R1: bộ vẽ trong repo GEM (c8a580f), đúng lệnh `gen_ecg.sh` của tác giả: 12x1, 200 dpi, không header. ECG-R1 không có script vẽ; ảnh grounding lúc huấn luyện là ảnh của bộ vẽ này.
+      - Không in header vì header lộ nhịp tim, khoảng, trục, tuổi, giới và phá điều kiện tín hiệu 0.
+    - GEM và ECG-R1 đọc thêm bản ghi WFDB 500 Hz (records500), đúng như tác giả đưa vào.
+    - Tín hiệu 0: một bản ghi 0 duy nhất (12 x 5000, 500 Hz, fmt 16, 1000/mV) và một ảnh của nó cho mọi ECG. Vẽ riêng từng ECG chỉ thêm khác biệt ngẫu nhiên (font, độ xám nét), không thêm thông tin.
+    - ECG bệnh nhân khác: đúng ảnh và bản ghi của điều kiện thật của ECG đối tác (splits/e7_swap.csv là một hoán vị của 1.000 ECG E7).
+    - Đầu vào giống hệt (cùng mô hình, revision, commit mã, cài đặt sinh và sha256 của từng đầu vào mô hình đọc) chỉ gọi mô hình một lần; các mục còn lại ghi lại báo cáo đó kèm `reused_from` (`run_generators.input_id`). Giải mã tham lam nên chạy lại cho cùng kết quả. Mỗi mô hình vì vậy cần khoảng 1.001 lượt cho E7 thay vì 3.000.
+    - Wrapper gọi đúng điểm vào của tác giả: `model_ecg_resume.py` (PULSE, GEM) và `swift infer` với bản ms-swift đã sửa trong repo ECG-R1. Khác biệt duy nhất: PULSE nạp mô hình một lần và ghi từng báo cáo ngay khi xong; ECG-R1 chạy một tiến trình, lô 8, fp16 trên T4 (bf16 trên L4/A100). Mọi cài đặt ghi vào `<lô>/<mô hình>_env.json`.
+    - Mọi điều kiện của một mô hình chạy trên cùng loại GPU và cùng môi trường, vì fp16, kernel và kích thước lô có thể đổi văn bản tham lam.
+
 ## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
 
 Sinh bằng `python scripts/02_data_checks.py` ngày 04/12. Bảng gốc nằm ở `outputs/tables/check*.csv`.

@@ -2,7 +2,7 @@
 --commit) commit + tag `rules-frozen`.
 
     python scripts/04_freeze_rules.py              # chỉ kiểm tra + tạo outputs/osf/rules_bundle_<ngày>.zip
-    python scripts/04_freeze_rules.py --commit     # kiểm tra, rồi git commit "Freeze rules 2026-12-04" + tag rules-frozen
+    python scripts/04_freeze_rules.py --commit     # kiểm tra, rồi git commit "Freeze rules <ngày chạy>" + tag rules-frozen
     python scripts/04_freeze_rules.py --commit --force   # cố định dù còn mục CHẶN (ghi rõ lý do vào RULES.md)
 
 Mục CHẶN: thiếu RULES.md / dòng "đã duyệt ngày 03/12/2026"; taxonomy còn split TODO; còn mục chờ thầy quyết

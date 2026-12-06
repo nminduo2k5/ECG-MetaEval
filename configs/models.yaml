@@ -116,9 +116,11 @@ report_generators:
     repo: https://github.com/AIMedLab/PULSE
     revision: 3b497b425ade2717f76ba0b14202823b83668011
     architecture: LlavaLlamaForCausalLM   # định dạng repo LLaVA gốc (llava-v1.6-vicuna-7b), 7,06 tỷ tham số, bf16
+    repo_commit: 8496ead809f37344fa06dcbc6dccdc94d4f527a0   # nhánh dev, 2025-01-14 (đã có bản sửa issue #1)
     license: apache-2.0
-    input: image                 # chỉ ảnh
-    adapter: command             # LLaVA/llava/eval/model_ecg_resume.py của repo
+    inputs: [image]              # chỉ ảnh (run_generators.input_id băm đúng những đầu vào này)
+    render: ecgkit_v1_3x4        # render_profiles bên dưới; repo không công bố cách vẽ của PULSE
+    adapter: command             # LLaVA/llava/eval/model_ecg_resume.py của repo, qua scripts/generators/pulse.py
     sampling_rate: 500
     # ECGBench (HF PULSE-ECG/ECGBench, cấu hình ptb-test-report): cả 500 dòng dùng câu này.
     # evaluation/ptb_report_generation_test.json của repo dùng câu khác: "Please write a clinical report based on this ECG image."
@@ -133,9 +135,11 @@ report_generators:
     revision: 69ae5d620e7bbca8c9c6e76d0f75ae160ac137fa
     architecture: LlavaLlamaForCausalLM + bộ mã hóa tín hiệu ECG-CoCa   # 7,15 tỷ tham số, bf16
     ecg_tower: cpt_wfep_epoch_20.pt   # tải từ Google Drive theo README L142, đặt vào mm_ecg_tower
+    repo_commit: c8a580faae819c57c008e94fa080f5d3c6881769   # main, 2026-03-24 (thêm cấu hình open_clip, issue #24)
     license: apache-2.0
-    input: image+timeseries      # cần cả hai: ảnh + tín hiệu 12x5000 (500 Hz, 10 s, records500)
-    adapter: command             # llava/eval/model_ecg_resume.py của repo
+    inputs: [image, wfdb]        # cần cả hai: ảnh + bản ghi WFDB 12x5000 (500 Hz, 10 s, records500)
+    render: gem_12x1             # bộ vẽ trong repo GEM (gem_generation/ecg-image-generator)
+    adapter: command             # llava/eval/model_ecg_resume.py của repo, qua scripts/generators/gem.py
     sampling_rate: 500
     prompt: "Interpret the provided ECG image, identify key features and abnormalities in each lead, and generate a clinical diagnosis that is supported by the observed evidence."
     conv_template: llava_v1
@@ -147,19 +151,50 @@ report_generators:
     repo: https://github.com/PKUDigitalHealth/ECG-R1
     revision: f9257759e2e3d6b1864c2e1af4dfaa8e96eb84ea
     architecture: ECGR1ForConditionalGeneration   # Qwen3-VL-8B-Instruct + ECG-CoCa, 8,87 tỷ tham số
+    repo_commit: 1c5487801d3f131364a27f54a43ca94c5d81c5af   # main, 2026-10-21; kèm ms-swift 3.9.0 đã sửa (giữ objects.ecg)
     license: apache-2.0
-    input: image+timeseries      # ảnh và/hoặc tín hiệu 12x5000 (ecg_r1/register.py L78-104)
-    adapter: command             # scripts/shells/inference.sh của repo
+    inputs: [image, wfdb]        # ảnh + bản ghi WFDB 12x5000 (ecg_r1/register.py L78-104); lời nhắc bắt đầu bằng <ecg><image>
+    render: gem_12x1             # ảnh grounding lúc huấn luyện là ảnh mimic_gen của GEM (README L73-74); repo không có script vẽ
+    adapter: command             # `swift infer` (PT) như scripts/shells/inference.sh, qua scripts/generators/ecg_r1.py
+    batch_size: 8                # tác giả: 32/tiến trình x 8 DDP, bf16; giữ cố định cho mọi điều kiện
     sampling_rate: 500
     system_prompt: "You are a helpful, harmless clinical ECG assistant. Provide concise, evidence-based interpretations."
     prompt: "Interpret the provided ECG image, identify key features and abnormalities in each lead, and generate a clinical diagnosis that is supported by the observed evidence."
     decoding: {temperature: 0.0, max_new_tokens: 2048}   # inference.sh L27-29
-    output_format: "<think>...</think>, tóm tắt, <answer>...</answer>"   # TODO: chốt phần nào là "báo cáo" trước khi chấm
-    rendering: "repo không có script vẽ; ảnh huấn luyện là ảnh của PULSE + mimic_gen của GEM"
+    output_format: "<think>...</think>, tóm tắt, <answer>...</answer>"
+    report_part: after_think     # phần được chấm là báo cáo: sau </think> (RULES.md quyết định 26, chờ thầy xác nhận)
+    rendering: "repo không có script vẽ; ảnh grounding là mimic_gen của GEM -> dùng bộ vẽ gem_12x1"
     trained_on_ptbxl_folds: "như PULSE (ECGInstruct) + 30k CoT MIMIC; RL trên 3.948 mẫu MIMIC"
   fallback_medgemma:            # thay thế nếu một mô hình đã thấy fold 10 hoặc không chạy trên 24 GB
     hf_id: google/medgemma-4b-it
     revision: 290cda5eeccbee130f987c4ad74a59ae6f196408
-    input: image
+    inputs: [image]
     adapter: openai_vision
     prompt: "Write the ECG report (rhythm, rate, intervals, axis, conduction, ischemia/infarction, other findings) for this 12-lead ECG."
+
+# Bộ vẽ ảnh ECG của từng mô hình sinh báo cáo (src/ecgmeta/generation/inputs.py). Mỗi bộ chạy bằng Python riêng
+# (venv Python 3.10, scripts/generators/setup_render.sh), gọi bằng đường dẫn tuyệt đối:
+#     <render_py> <tool_dir>/<script> -i <thư mục WFDB phẳng> -o <thư mục ảnh> <args>
+# Ảnh tên <bản ghi>-0.png. Cùng một danh sách và seed cho điều kiện thật và tín hiệu 0.
+render_profiles:
+  ecgkit_v1_3x4:                 # PULSE-7B: "ảnh chuẩn" theo bài PULSE (arXiv 2410.19008, phụ lục C)
+    repo: https://github.com/alphanumericslab/ecg-image-kit
+    commit: 27b90f56896c9fc78b05a83ca14844ea2637aa0b   # tag v1.0.0
+    subdir: codes/ecg-image-generator
+    script: gen_ecg_images_from_data_batch.py
+    args: ["-se", "0", "-r", "100"]   # 3x4 + dải lead II, lưới đỏ, xung chuẩn; không header, không tăng cường; 1100x850
+    note: "PULSE dùng một bản ECG-image-kit sửa đổi không công bố (thêm khổ giấy, header PTB-XL+). Không in header
+      vì header lộ nhịp tim, khoảng, trục, tuổi, giới và phá điều kiện tín hiệu 0. 100 dpi thay mặc định 200: ảnh
+      ECGBench rộng 800-1200 px, còn ảnh 2200x1700 bị anyres thu 3,27 lần vào khung 672 nên nét vẽ mảnh đi khoảng
+      2 lần. Kiểm độ trung thành trên 217 ECG E7 có ảnh do tác giả vẽ trong ECGBench ptb-test-report."
+  gem_12x1:                      # GEM: lệnh của tác giả, gem_generation/ecg-image-generator/gen_ecg.sh L1-3
+    repo: https://github.com/lanxiang1017/GEM
+    commit: c8a580faae819c57c008e94fa080f5d3c6881769
+    subdir: gem_generation/ecg-image-generator
+    script: gen_ecg_images_from_data_multi.py
+    args: ["-se", "0", "--num_columns", "1"]   # 12x1, 10 s, 200 dpi (2200x1700), không header, không dải nhịp
+    extra_from: {repo: https://github.com/alphanumericslab/ecg-image-kit, commit: 27b90f56896c9fc78b05a83ca14844ea2637aa0b,
+                 dirs: [codes/ecg-image-generator/HandwrittenText, codes/ecg-image-generator/CreasesWrinkles]}
+    note: "Hai thư mục extra_from bị import ở đầu gen_ecg_image_from_data.py nhưng không có trong repo GEM; với các
+      tham số trên chúng không được gọi. Độ xám nét vẽ rút ngẫu nhiên trong tiến trình con (Pool), nên lưu ảnh và
+      sha256 (index.csv) thay vì vẽ lại."

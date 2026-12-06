@@ -97,6 +97,18 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - Hai phát hiện bị bác bỏ: test "giống bản gốc" của Report Score/GEM, và test định tuyến tham số của `11_run_metric.py`.
   - Kết quả `pytest`: 114 qua, 1 bỏ qua.
 - **Còn chạy**: workflow đối chiếu toàn bộ đề cương với code; hai workflow nghiên cứu mô hình sinh báo cáo và hạ tầng Colab/Kaggle.
+- **Chạy 3 mô hình sinh báo cáo bằng mã của tác giả (tối 06/12)**: dựa trên nghiên cứu từng mô hình (mỗi mô hình có agent kiểm chứng lại từng nhận định với repo, HF và PyPI). Chi tiết ở RULES.md quyết định 26, 27.
+  - Đầu vào riêng cho từng mô hình (`src/ecgmeta/generation/inputs.py`, lệnh `09_generate_reports.py render`):
+    - ảnh vẽ bằng công cụ vẽ của chính mô hình (`render_profiles`): ECG-image-kit v1.0.0 cho PULSE, bộ vẽ trong repo GEM cho GEM và ECG-R1;
+    - bản ghi WFDB 500 Hz cho mô hình đọc tín hiệu;
+    - chỉ vẽ ảnh còn thiếu; `index.csv` ghi sha256 của mọi ảnh và bản ghi.
+  - Đầu vào giống hệt chỉ gọi mô hình một lần (`run_generators.input_id`). Điều kiện tín hiệu 0 dùng một bản ghi 0 chung; điều kiện bệnh nhân khác dùng đúng đầu vào thật của ECG đối tác. Mỗi mô hình cần khoảng 1.001 lượt cho E7 thay vì 3.000.
+  - Wrapper `scripts/generators/{pulse,gem,ecg_r1}.py` gọi đúng điểm vào của tác giả, ghi từng báo cáo ngay khi xong (chạy lại thì làm tiếp phần còn thiếu), gắn cờ đầu ra hỏng (rỗng, "!!!!", lặp, thiếu `</think>`).
+  - Script cài cho Colab/Kaggle: `setup_render.sh`, `setup_pulse.sh`, `setup_gem.sh`, `setup_ecg_r1.sh` (venv Python 3.10 riêng, repo và mô hình ghim commit, kiểm GPU, lưu pip freeze).
+  - ECG-CoCa của GEM và ECG-R1: mặc định dựng bản thay thế từ chính safetensors của mô hình (`coca_standin.py`). Giá trị của tệp gốc bị trọng số trong safetensors ghi đè khi nạp, nên đầu ra không đổi; tránh tải tệp pickle không rõ giấy phép từ Google Drive.
+  - Phát hiện khi kiểm chứng: một T4 không đủ cho PULSE fp16 và ECG-R1 fp16 (cần 2xT4, L4 hoặc A100); GEM vừa một T4. Ảnh PULSE vẽ 100 dpi vì ảnh 2200x1700 bị thu 3,27 lần. Số ECG E7 có ảnh của tác giả PULSE là 217 (không phải 240).
+  - Còn chờ: kiểm chứng GEM và ECG-R1 (có thể đổi pin trong `setup_gem.sh`, `setup_ecg_r1.sh`); chưa chạy thật trên GPU nào.
+  - `pytest`: 124 qua, 1 bỏ qua.
 
 ## 04/12/2026
 
