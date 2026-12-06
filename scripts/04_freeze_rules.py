@@ -62,9 +62,9 @@ def checks() -> tuple[list[str], list[str]]:
     thr = (ROOT / "configs" / "thresholds.yaml").read_text(encoding="utf-8")
     if "tr. __" in thr:
         warn.append("thresholds.yaml: chưa có số trang AHA/ACCF/HRS 2009")
-    n_src = thr.count("CHƯA CÓ NGUỒN")
-    if n_src:
-        warn.append(f"thresholds.yaml: {n_src} ngưỡng chưa có văn bản nguồn (PR, HR: RULES.md mục 4)")
+    no_src = re.findall(r'^\s*source:\s*"CHƯA CÓ NGUỒN', thr, flags=re.M)
+    if no_src:
+        warn.append(f"thresholds.yaml: {len(no_src)} ngưỡng chưa có văn bản nguồn (RULES.md mục 4, điểm 7)")
     mdl = (ROOT / "configs" / "models.yaml").read_text(encoding="utf-8")
     n_rev = len(re.findall(r"revision:\s*TODO", mdl))
     if n_rev:

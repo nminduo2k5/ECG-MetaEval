@@ -3,7 +3,8 @@
 #     CUDA_VISIBLE_DEVICES=1 PORT=8001 bash scripts/gpu_queue_B.sh          # mọi bước
 #     CUDA_VISIBLE_DEVICES=1 PORT=8001 bash scripts/gpu_queue_B.sh 1        # chỉ bước 1
 # GENERATORS: danh sách mô hình sinh báo cáo (mặc định 3 mô hình của đề cương). Mô hình adapter=command cần
-# GEN_COMMAND_<tên không dấu gạch> , ví dụ GEN_COMMAND_GEM="python /opt/GEM/infer.py --image {image} --out {out}".
+# GEN_COMMAND_<tên, '-' và '.' đổi thành '_'>, mẫu theo lô (nạp mô hình một lần), ví dụ
+#   GEN_COMMAND_GEM="python scripts/generators/gem.py --manifest {manifest}"   (giao ước: run_generators.generate_command).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/_queue_lib.sh

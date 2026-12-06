@@ -5,7 +5,9 @@ xóa về 0, ECG bệnh nhân khác}. Chạy 100 ECG của E9 (ECG thật) TRƯ�
     python scripts/09_generate_reports.py run --model PULSE-7B --set e9 --conditions real
     # 2) phần còn lại của E7
     python scripts/09_generate_reports.py run --model PULSE-7B --set e7 --conditions real zeroed swap
-    # adapter = command: --command "python /path/GEM/infer.py --image {image} --signal {signal} --out {out}"
+    # adapter = command, mẫu theo lô (nạp mô hình một lần cho mọi ECG còn thiếu; chạy lại thì làm tiếp phần còn lại):
+    #   --command "python scripts/generators/<mô hình>.py --manifest {manifest}"
+    # Mẫu theo từng ECG ({image} {signal} {out}) vẫn chạy được nhưng nạp lại mô hình mỗi lần.
     # 3) gộp báo cáo + tham chiếu R -> outputs/generation/reports.parquet ; bảng gán nhãn E9
     python scripts/09_generate_reports.py collect
     python scripts/09_generate_reports.py e9-sheets

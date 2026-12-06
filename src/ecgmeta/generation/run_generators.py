@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import shlex
 import subprocess
 import time
@@ -116,32 +117,107 @@ def generate_openai_vision(model_key: str, manifest: pd.DataFrame, base_url: str
     return out_path
 
 
-def generate_command(model_key: str, manifest: pd.DataFrame, command: str) -> Path | None:
-    """command template placeholders: {image} {signal} {out} {prompt}"""
+GENERATION_KEYS = ("prompt", "system_prompt", "conv_template", "decoding")
+
+
+def _q(s: str) -> str:
+    """Quote one argument for the shell that runs the command (sh on Colab/Kaggle, cmd.exe on Windows)."""
+    return subprocess.list2cmdline([s]) if os.name == "nt" else shlex.quote(s)
+
+
+def generation_settings(cfg: dict) -> dict:
+    """What the model's own inference code must use (configs/models.yaml); logged with every report."""
+    return {k: cfg[k] for k in GENERATION_KEYS if k in cfg}
+
+
+def generate_command(model_key: str, manifest: pd.DataFrame, command: str, poll_s: float = 5.0) -> Path | None:
+    """Run the model's own inference code through a shell command template.
+
+    Batch template (contains {manifest}): ONE process for every pending item, so the model loads once.
+        The process reads the JSONL manifest, one item per line
+            {"key", "ecg_id", "condition", "source_ecg_id", "image", "signal", "out", "generation": {...}}
+        and for each item writes the report to out + ".part", then renames it to out (os.replace).
+        Each finished item is logged while the process runs, so after a crash a rerun only does the rest.
+        {log} is the process's own log file.
+    Per-item template ({image} {signal} {out} {prompt}): one process per item (the model loads every time)."""
     cfg = models()["report_generators"][model_key]
     log_dir = PATHS.generation_dir / "raw" / model_key
     done = {(r["ecg_id"], r["condition"]) for r in read_jsonl_dir(log_dir) if r.get("ok")}
+    todo = manifest[[(e, c) not in done for e, c in zip(manifest["ecg_id"], manifest["condition"])]]
+    if todo.empty:
+        return None
     out_path = timestamped(log_dir)
-    tmp = PATHS.generation_dir / "tmp" / model_key
-    tmp.mkdir(parents=True, exist_ok=True)
-    n = 0
+    batch = PATHS.generation_dir / "tmp" / model_key / out_path.stem   # fresh folder: never reuses old outputs
+    batch.mkdir(parents=True, exist_ok=True)
+    gen = generation_settings(cfg)
+    base = {"model": model_key, "hf_id": cfg["hf_id"], "revision": cfg.get("revision"), "prompt": cfg.get("prompt"),
+            "generation": gen, "batch": out_path.stem}
     t0 = time.time()
-    for r in manifest.itertuples(index=False):
-        if (r.ecg_id, r.condition) in done:
-            continue
-        out = tmp / f"{r.condition}_{r.ecg_id}.txt"
-        cmd = command.format(image=shlex.quote(r.image), signal=shlex.quote(r.signal), out=shlex.quote(str(out)),
-                             prompt=shlex.quote(str(cfg.get("prompt", ""))))
-        p = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-        ok = p.returncode == 0 and out.exists()
-        write_jsonl(out_path, [{"ecg_id": int(r.ecg_id), "condition": r.condition, "source_ecg_id": int(r.source_ecg_id),
-                                "model": model_key, "hf_id": cfg["hf_id"], "revision": cfg.get("revision"),
-                                "prompt": cfg.get("prompt"), "command": cmd, "text": out.read_text(encoding="utf-8") if ok else None,
-                                "ok": ok, "error": None if ok else p.stderr[-2000:]}])
-        n += 1
+    if "{manifest}" in command:
+        n = _run_batch(todo, command, batch, base, out_path, poll_s)
+        mode = "batch"
+    else:
+        n = _run_per_item(todo, command, batch, base, out_path)
+        mode = "per_item"
     log_run(task=f"generate:{model_key}", model=cfg["hf_id"], revision=cfg.get("revision"), n_requests=n,
-            seconds=round(time.time() - t0, 1), output=str(out_path), notes=f"command={command}")
+            seconds=round(time.time() - t0, 1), output=str(out_path), notes=f"{mode} command={command}")
     return out_path
+
+
+def _item_row(r, base: dict, cmd: str, text: str | None, error: str | None) -> dict:
+    ok = bool(text and text.strip())
+    return {"ecg_id": int(r.ecg_id), "condition": r.condition, "source_ecg_id": int(r.source_ecg_id), **base,
+            "command": cmd, "text": text if ok else None, "ok": ok,
+            "error": None if ok else (error or "empty output")}
+
+
+def _run_batch(todo: pd.DataFrame, command: str, batch: Path, base: dict, out_path: Path, poll_s: float) -> int:
+    items = {}
+    with open(batch / "manifest.jsonl", "w", encoding="utf-8") as fh:
+        for r in todo.itertuples(index=False):
+            key = f"{r.condition}_{int(r.ecg_id)}"
+            out = batch / f"{key}.txt"
+            items[key] = (r, out)
+            fh.write(json.dumps({"key": key, "ecg_id": int(r.ecg_id), "condition": r.condition,
+                                 "source_ecg_id": int(r.source_ecg_id), "image": r.image, "signal": r.signal,
+                                 "out": str(out), "generation": base["generation"]}, ensure_ascii=False) + "\n")
+    proc_log = batch / "process.log"
+    cmd = command.format(manifest=_q(str(batch / "manifest.jsonl")), log=_q(str(proc_log)))
+    pending = dict(items)
+
+    def sweep() -> None:
+        for key, (r, out) in list(pending.items()):
+            if out.exists():
+                write_jsonl(out_path, [_item_row(r, base, cmd, out.read_text(encoding="utf-8"), None)])
+                del pending[key]
+
+    with open(proc_log, "a", encoding="utf-8") as lf:
+        p = subprocess.Popen(cmd, shell=True, stdout=lf, stderr=subprocess.STDOUT, text=True)
+        try:
+            while p.poll() is None:
+                sweep()
+                time.sleep(poll_s)
+        finally:
+            if p.poll() is None:      # interrupted: stop the model process, keep what is logged
+                p.terminate()
+                p.wait()
+    sweep()
+    tail = proc_log.read_text(encoding="utf-8", errors="replace")[-2000:]
+    if pending:
+        write_jsonl(out_path, [_item_row(r, base, cmd, None, f"exit {p.returncode}, no output. Log tail: {tail}")
+                               for r, _ in pending.values()])
+    return len(items)
+
+
+def _run_per_item(todo: pd.DataFrame, command: str, batch: Path, base: dict, out_path: Path) -> int:
+    for r in todo.itertuples(index=False):
+        out = batch / f"{r.condition}_{r.ecg_id}.txt"
+        cmd = command.format(image=_q(r.image), signal=_q(r.signal), out=_q(str(out)),
+                             prompt=_q(str(base.get("prompt") or "")))
+        p = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+        text = out.read_text(encoding="utf-8") if p.returncode == 0 and out.exists() else None
+        write_jsonl(out_path, [_item_row(r, base, cmd, text, p.stderr[-2000:])])
+    return len(todo)
 
 
 def collect_reports(model_keys: list[str], references: dict[int, str]) -> pd.DataFrame:
