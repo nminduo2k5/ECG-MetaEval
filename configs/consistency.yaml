@@ -42,18 +42,27 @@ on_add:
 
 # Lỗi số đo chỉ đổi số. Để C- không mâu thuẫn, chỉ chọn ECG mà báo cáo KHÔNG có phát biểu
 # phụ thuộc vào trường bị đổi (mục 5.2, hai dòng cuối bảng luật).
+# QRS có LAFB, LPFB: AHA/ACCF/HRS phần III tr. e237 đặt "QRS duration less than 120 ms" làm tiêu chí 4 của
+# block phân nhánh trái trước / sau, nên nâng QRS lên >= 120 sẽ mâu thuẫn với phát biểu đó (quyết định 25).
 measurement_exclude_codes:
   PR: [1AVB, 2AVB, 3AVB, LPR, WPW, AFIB, AFLT, PACE]
-  QRS: [CLBBB, CRBBB, ILBBB, IRBBB, IVCD, WPW, PACE, ABQRS]
+  QRS: [CLBBB, CRBBB, ILBBB, IRBBB, IVCD, WPW, PACE, ABQRS, LAFB, LPFB]
   QTc: [LNGQT]
   QT: [LNGQT]
   AXIS: [LAFB, LPFB]
   HR: [STACH, SBRAD, SVTAC, PSVT, AFLT]
 
+# Các ngưỡng ở RULES.md mục 4 chỉ dành cho người lớn. Phần III tr. e236 chỉ cho trẻ em giá trị khác và đặt mốc
+# "subjects older than 16 years of age"; tr. e237 viết "children up to 16 years of age". ECG của người <= 16 tuổi
+# không dùng cho lỗi số đo (quyết định 25). Bản ghi không có tuổi không bị loại: bản ghi MIMIC không mang tuổi, và
+# MIMIC-IV đã loại người dưới 18 tuổi ở lần khám đầu (Johnson và cs., Sci Data 2023;10:1). null = tắt luật này.
+measurement_min_age_exclusive: 16
+
 # Từ khóa tương ứng cho báo cáo máy MIMIC (không có mã SCP).
 mimic_measurement_exclude_keywords:
   PR: ["av block", "a-v block", "prolonged pr", "wpw", "pre-excitation", "atrial fibrillation", "atrial flutter", "pacemaker", "paced"]
-  QRS: ["bundle branch block", "bbb", "intraventricular conduction", "ivcd", "wpw", "paced", "pacemaker", "wide qrs"]
+  QRS: ["bundle branch block", "bbb", "intraventricular conduction", "ivcd", "wpw", "paced", "pacemaker", "wide qrs",
+        "fascicular block", "hemiblock", "lafb", "lpfb"]
   QTc: ["prolonged qt", "long qt", "qt prolongation"]
   QT: ["prolonged qt", "long qt", "qt prolongation"]
   AXIS: ["axis deviation", "fascicular block", "hemiblock", "lafb", "lpfb", "axis"]

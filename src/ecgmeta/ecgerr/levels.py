@@ -63,7 +63,9 @@ def _detail(field: str, old: int, new: int, level: str, delta: int, direction: s
         "level": level,
         "severity": severity_for(field, level, new, old) if level != "L0" else "none",
         "crosses_threshold": bool(abnormal(field, new, sex) != abnormal(field, old, sex)),
-        "crosses_threshold_sex": bool(field == "QTc" and abnormal("QTc", new, sex, "sex") != abnormal("QTc", old, sex, "sex")),
+        # secondary (sex-specific) QTc analysis: Part IV gives limits for men and women only, so unknown sex -> None
+        "crosses_threshold_sex": (None if field == "QTc" and sex not in ("M", "F") else
+                                  bool(field == "QTc" and abnormal("QTc", new, sex, "sex") != abnormal("QTc", old, sex, "sex"))),
         "threshold": th.get(field, {}).get("upper" if direction == "up" else "lower"),
         "pair_id": pair_id,
     }

@@ -107,33 +107,55 @@ transfer_metrics:
 
 # Mô hình sinh báo cáo cho E7/E9 (luồng B). Đọc README từng repo để biết định dạng đầu vào.
 report_generators:
+  # Kiểm tra 3 (RULES.md mục 15, quyết định 24): cả ba mô hình huấn luyện trên ECGInstruct, có 816 ECG fold 10
+  # (dạng hỏi–đáp sinh từ nhãn, không có báo cáo). Danh sách: annotations/provenance/ecginstruct_ptbxl_ids.csv.
+  # Cả ba dùng kiến trúc riêng mà vLLM không nạp được -> adapter command (mã suy luận gốc của từng repo).
   PULSE-7B:
     hf_id: PULSE-ECG/PULSE-7B
     repo: https://github.com/AIMedLab/PULSE
     revision: 3b497b425ade2717f76ba0b14202823b83668011
-    input: image                 # ảnh ECG 12 chuyển đạo
-    adapter: openai_vision       # openai_vision | command
+    architecture: LlavaLlamaForCausalLM   # định dạng repo LLaVA gốc (llava-v1.6-vicuna-7b), 7,06 tỷ tham số, bf16
+    license: apache-2.0
+    input: image                 # chỉ ảnh
+    adapter: command             # LLaVA/llava/eval/model_ecg_resume.py của repo
     sampling_rate: 500
-    prompt: "Please generate a detailed report for this ECG image."   # TODO: lấy đúng prompt của repo
-    trained_on_ptbxl_folds: TODO # Kiểm tra 3: trích dẫn + số trang
+    # ECGBench (HF PULSE-ECG/ECGBench, cấu hình ptb-test-report): cả 500 dòng dùng câu này.
+    # evaluation/ptb_report_generation_test.json của repo dùng câu khác: "Please write a clinical report based on this ECG image."
+    prompt: "Write a diagnostic report for this ECG image."
+    conv_template: llava_v1      # system prompt mặc định của LLaVA (conversation.py L325-327)
+    decoding: {temperature: 0.0, max_new_tokens: 1024}   # model_ecg_resume.py L127, L130
+    rendering: "ECG-image-kit (bài, phụ lục C); repo không có script vẽ. Ảnh ECGBench: 6x2 hoặc 3x4 + dải nhịp"
+    trained_on_ptbxl_folds: "báo cáo: fold 1-8; hỏi-đáp/phân loại: fold 1-10 (fold 9: 809 ECG, fold 10: 816 ECG)"
   GEM:
-    hf_id: LANSG/GEM             # TODO: kiểm tra id chính xác
+    hf_id: LANSG/GEM
     repo: https://github.com/lanxiang1017/GEM
-    revision: TODO
-    input: image+timeseries
-    adapter: command
+    revision: 69ae5d620e7bbca8c9c6e76d0f75ae160ac137fa
+    architecture: LlavaLlamaForCausalLM + bộ mã hóa tín hiệu ECG-CoCa   # 7,15 tỷ tham số, bf16
+    ecg_tower: cpt_wfep_epoch_20.pt   # tải từ Google Drive theo README L142, đặt vào mm_ecg_tower
+    license: apache-2.0
+    input: image+timeseries      # cần cả hai: ảnh + tín hiệu 12x5000 (500 Hz, 10 s, records500)
+    adapter: command             # llava/eval/model_ecg_resume.py của repo
     sampling_rate: 500
-    prompt: TODO
-    trained_on_ptbxl_folds: TODO
+    prompt: "Interpret the provided ECG image, identify key features and abnormalities in each lead, and generate a clinical diagnosis that is supported by the observed evidence."
+    conv_template: llava_v1
+    decoding: {temperature: 0.0, max_new_tokens: 1024}   # model_ecg_resume.py L206, L209
+    rendering: "gem_generation/ecg-image-generator/gen_ecg.sh: 12x1 chuyển đạo, 10 s, 200 dpi (2200x1700), không header, không dải nhịp"
+    trained_on_ptbxl_folds: "như PULSE (ECGInstruct) + ECG-Grounding 30k (chỉ MIMIC-IV-ECG)"
   ECG-R1-8B:
-    hf_id: TODO
-    repo: TODO
-    revision: TODO
-    input: image
-    adapter: openai_vision
+    hf_id: PKUDigitalHealth/ECG-R1-8B-RL
+    repo: https://github.com/PKUDigitalHealth/ECG-R1
+    revision: f9257759e2e3d6b1864c2e1af4dfaa8e96eb84ea
+    architecture: ECGR1ForConditionalGeneration   # Qwen3-VL-8B-Instruct + ECG-CoCa, 8,87 tỷ tham số
+    license: apache-2.0
+    input: image+timeseries      # ảnh và/hoặc tín hiệu 12x5000 (ecg_r1/register.py L78-104)
+    adapter: command             # scripts/shells/inference.sh của repo
     sampling_rate: 500
-    prompt: TODO
-    trained_on_ptbxl_folds: TODO
+    system_prompt: "You are a helpful, harmless clinical ECG assistant. Provide concise, evidence-based interpretations."
+    prompt: "Interpret the provided ECG image, identify key features and abnormalities in each lead, and generate a clinical diagnosis that is supported by the observed evidence."
+    decoding: {temperature: 0.0, max_new_tokens: 2048}   # inference.sh L27-29
+    output_format: "<think>...</think>, tóm tắt, <answer>...</answer>"   # TODO: chốt phần nào là "báo cáo" trước khi chấm
+    rendering: "repo không có script vẽ; ảnh huấn luyện là ảnh của PULSE + mimic_gen của GEM"
+    trained_on_ptbxl_folds: "như PULSE (ECGInstruct) + 30k CoT MIMIC; RL trên 3.948 mẫu MIMIC"
   fallback_medgemma:            # thay thế nếu một mô hình đã thấy fold 10 hoặc không chạy trên 24 GB
     hf_id: google/medgemma-4b-it
     revision: 290cda5eeccbee130f987c4ad74a59ae6f196408

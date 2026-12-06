@@ -59,6 +59,43 @@ def test_measurement_exclusion():
     assert not measurement_excluded(s, "QRS")
 
 
+def test_fascicular_block_blocks_qrs_edits():
+    """Part III e237: LAFB/LPFB criterion 4 is QRS < 120 ms, so raising QRS would contradict the statement."""
+    from ecgmeta.ecgerr.consistency import mimic_measurement_excluded
+
+    for code in ("LAFB", "LPFB"):
+        s = {"findings": [{"code": "SR", "certainty": "definite", "negated": False},
+                          {"code": code, "certainty": "definite", "negated": False}], "meas": {"QRS": 104, "AXIS": -50}}
+        assert measurement_excluded(s, "QRS") and measurement_excluded(s, "AXIS"), code
+        assert not measurement_excluded(s, "PR"), code
+    assert mimic_measurement_excluded("Sinus rhythm. Left anterior fascicular block.", "QRS")
+    assert mimic_measurement_excluded("Sinus rhythm. Left anterior hemiblock.", "QRS")
+    assert not mimic_measurement_excluded("Sinus rhythm. Normal ECG.", "QRS")
+
+
+def test_children_get_no_measurement_errors(records):
+    """The thresholds are adult values (Part III: 'older than 16 years'); age unknown is not excluded."""
+    base = next(r for r in records.values() if {c["code"] for c in r["scp"]} == {"SR", "NORM"})
+    for age, excluded in ((4, True), (16, True), (17, False), (None, False)):
+        s = S.base_struct({**base, "age": age})
+        assert s["age"] == age
+        for field in ("PR", "QRS", "QTc", "AXIS", "HR"):
+            assert measurement_excluded(s, field) is excluded, (age, field)
+    structs = {eid: S.base_struct({**r, "age": 12} if eid % 2 else r) for eid, r in records.items()}
+    for field in ("PR", "QRS", "QTc", "AXIS", "HR"):
+        out = generate_field(structs, field, random.Random(3), max_pairs_per_cell=5, n_l0=10)
+        assert out and all(eid % 2 == 0 for eid, _, _ in out), field
+
+
+def test_sex_specific_qtc_flag_needs_known_sex():
+    from ecgmeta.ecgerr.levels import _detail
+
+    assert _detail("QTc", 440, 470, "L2", 30, "up", "U", None)["crosses_threshold_sex"] is None
+    assert _detail("QTc", 440, 470, "L1", 30, "up", "M", None)["crosses_threshold_sex"] is True    # > 450
+    assert _detail("QTc", 440, 455, "L1", 15, "up", "F", None)["crosses_threshold_sex"] is False   # not > 460
+    assert _detail("QRS", 100, 125, "L2", 25, "up", "U", None)["crosses_threshold_sex"] is False
+
+
 def test_classify_change_and_severity():
     assert classify_change("QRS", 100, 108) == "L0"
     assert classify_change("QRS", 90, 115) == "L1"

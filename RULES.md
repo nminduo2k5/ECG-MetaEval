@@ -77,29 +77,78 @@ Phép biến đổi của từng loại (cặp thay thế, mã được bịa, m
 
 ## 4. Ngưỡng chẩn đoán
 
-Theo đề cương mục 3.5, đối chiếu AHA/ACCF/HRS 2009 phần III và IV.
+Theo đề cương mục 3.5. Giá trị đã duyệt ngày 03/12/2026 và **giữ nguyên**.
 
-| Trường | Ngưỡng | Ghi chú | Nguồn |
+Nguồn được đối chiếu ngày 06/12/2026 trên PDF của bốn văn bản chuẩn hóa. PDF nằm ở `refs/aha_ecg/`, thư mục không đưa vào git vì có bản quyền. Số trang là số in trên Circulation. Mỗi câu trích được hai agent đọc độc lập trên ảnh trang: một agent chép lại, một agent tìm cách bác bỏ. Ký hiệu <, ≥ và dấu trừ được đọc trên ảnh, không đọc từ văn bản trích tự động.
+
+| Trường | Ngưỡng trong code | Nguồn | Nguyên văn |
 |---|---|---|---|
-| PR | > 200 ms | Block AV độ 1 | AHA/ACCF/HRS 2009 phần III, tr. __ |
-| QRS | ≥ 120 ms | QRS rộng / block nhánh | phần III, tr. __ |
-| QTc | > 500 ms (phân tích chính, không phụ thuộc giới); 450 ms nam / 460 ms nữ (phân tích phụ) | | > 500 ms: Drew 2010 (đã kiểm, xem dưới); 450/460: phần IV, tr. __ |
-| Trục | < −30° và > +90° | Lệch trái / lệch phải | phần III, tr. __ |
-| Nhịp tim | < 60 và > 100 bpm | Chậm / nhanh | phần III, tr. __ |
+| PR | > 200 ms (block AV độ 1) | **chưa có** (xem điểm 7) | — |
+| QRS | ≥ 120 ms (thời gian QRS của block nhánh hoàn toàn) | phần III tr. e236 (Complete RBBB, tiêu chí 1) và tr. e237 (Complete LBBB, tiêu chí 1) | "QRS duration greater than or equal to 120 ms in adults" |
+| QTc, phân tích chính | > 500 ms, không phụ thuộc giới | Drew 2010, mục "Definition of Prolonged QT Interval" | "For both males and females, a QTc >500 ms is considered highly abnormal." |
+| QTc, phân tích phụ | > 450 ms nam / > 460 ms nữ | phần IV tr. e246, cột phải, đoạn *Recommendation* | "the adjusted QT of 460 ms or longer in women and 450 ms or longer in men be considered a prolonged QT interval" |
+| Trục | < −30° hoặc > 90° | phần III tr. e236, bảng "Mean Frontal Plane Axis", dòng Adult | bình thường "−30° to 90°"; lệch trái "<−30°" |
+| Nhịp tim | < 60 hoặc > 100 bpm | **chưa có** (xem điểm 7) | — |
 
-> **Giá trị tạm:** còn thiếu số trang. Sẽ điền từ văn bản AHA/ACCF/HRS 2009 phần III và IV trước khi gắn tag (04/12).
->
-> Tra cứu ngày 04/12:
-> - **Chưa đọc được văn bản gốc.** ahajournals.org và jacc.org trả lỗi 403 cho công cụ tự động, và văn bản không có bản truy cập mở (Unpaywall: closed). Không điền số trang nào khi chưa thấy trang thật. Cần tải PDF bằng trình duyệt vào `refs/aha_ecg/` (thư mục không đưa vào git) để trích câu và số trang.
-> - **Khoảng trang cả bài (đã kiểm qua Europe PMC / PubMed):**
->   - phần III (Surawicz 2009): Circulation 2009;119:e235–e240, JACC 2009;53:976–981;
->   - phần IV (Rautaharju 2009): Circulation 2009;119:e241–e250, JACC 2009;53:982–991;
->   - phần I (Kligfield 2007): Circulation 2007;115:1306–1324;
->   - phần II (Mason 2007): Circulation 2007;115:1325–1332.
-> - **Có thể ghi sai phần:** phần III chỉ bàn rối loạn dẫn truyền *trong thất* (thời gian QRS, block nhánh / phân nhánh, tiền kích thích). PR > 200 ms là dẫn truyền nhĩ–thất, còn ngưỡng nhịp tim không phải rối loạn dẫn truyền, nên hai dòng này có thể không nằm ở phần III. Cần kiểm ở phần I/II khi có PDF; ngưỡng không đổi, chỉ có thể đổi nguồn.
-> - **QTc > 500 ms có nguồn đã kiểm**, nằm ngoài loạt chuẩn hóa: Drew BJ và cs. *Prevention of Torsade de Pointes in Hospital Settings* (AHA/ACCF scientific statement). Circulation 2010;121:1047–1060, doi 10.1161/CIRCULATIONAHA.109.192704, mục "Definition of Prolonged QT Interval".
->   - Nguyên văn: "For both males and females, a QTc >500 ms is considered highly abnormal."
->   - Cùng mục đó định nghĩa QTc kéo dài theo bách phân vị 99, tức 470 ms nam / 480 ms nữ: "Approximate 99th percentile QTc values for otherwise healthy postpubertal individuals are 470 ms for males and 480 ms for females". Mốc này khác 450/460 của phân tích phụ. Ngưỡng phân tích phụ giữ 450/460 như đã duyệt, chờ kiểm lại câu trong phần IV.
+**Văn bản:**
+- phần I: Kligfield 2007, AHA/ACC/HRS, Circulation 2007;115:1306–1324;
+- phần II: Mason 2007, AHA/ACC/HRS, Circulation 2007;115:1325–1332;
+- phần III: Surawicz 2009, AHA/ACCF/HRS, Circulation 2009;119:e235–e240 (JACC 2009;53:976–981), doi 10.1161/CIRCULATIONAHA.108.191095;
+- phần IV: Rautaharju 2009, AHA/ACCF/HRS, Circulation 2009;119:e241–e250 (JACC 2009;53:982–991);
+- Drew BJ và cs. *Prevention of Torsade de Pointes in Hospital Settings* (AHA/ACCF), Circulation 2010;121:1047–1060, doi 10.1161/CIRCULATIONAHA.109.192704.
+
+Số trang JACC chưa kiểm được, vì chỉ có PDF bản Circulation.
+
+### Chỗ văn bản khác code
+
+Giá trị không đổi. Điểm 1–5 và 7 chờ thầy quyết. Điểm 6 đã sửa trong code (quyết định 25).
+
+1. **QTc phân tích phụ: văn bản dùng ≥, code dùng >.**
+   - Đoạn *Recommendation* ở tr. e246 viết "or longer" cho cả hai giới, tức ≥ 450 ms (nam) và ≥ 460 ms (nữ).
+   - Đoạn thân bài cùng cột viết "women, 460 ms or longer; men, longer than 450 ms". Chính phần IV không thống nhất ở nam.
+   - Hai cách chỉ khác ở đúng 450 ms (nam) và 460 ms (nữ). Chỉ cờ `crosses_threshold_sex` của phân tích phụ bị ảnh hưởng: 16/1.132 mục QTc của pilot sẽ đổi cờ nếu dùng ≥.
+   - Đề xuất theo *Recommendation* (≥), hoặc giữ > và ghi chú trong bài.
+2. **500 ms không phải tiêu chí của loạt văn bản chuẩn hóa.**
+   - Trong bốn văn bản, số 500 chỉ xuất hiện một lần, ở tr. e246. Đó là mức báo cáo của FDA cho nghiên cứu thuốc: "longer than 350 ms, longer than 480 ms, and longer than 500 ms".
+   - Câu này có hai lỗi in. Số 350 thấp hơn cả mốc QT ngắn 390 ms của chính văn bản. Chú thích 32 trỏ tới Kishida, trong khi tài liệu FDA E14 là số 33.
+   - Giữ Drew 2010 làm nguồn và gọi 500 ms là "rất bất thường" như Drew, không gọi là định nghĩa QT kéo dài của AHA.
+   - Cùng mục đó, Drew định nghĩa QTc kéo dài theo bách phân vị 99: "Approximate 99th percentile QTc values for otherwise healthy postpubertal individuals are 470 ms for males and 480 ms for females". Mốc này khác 450/460 của phân tích phụ.
+3. **QTc của dự án tính theo Bazett.**
+   - Đoạn *Recommendation* ở cột trái tr. e246 khuyên dùng hàm hồi quy tuyến tính thay cho Bazett. Đoạn này cũng khuyên không hiệu chỉnh QT khi RR dao động nhiều (thường gặp ở rung nhĩ), hoặc khi không xác định chắc được điểm kết thúc sóng T.
+   - Cột phải cùng trang nói mốc 450/460 lấy từ hiệu chỉnh tuyến tính hoặc hàm mũ, và "QT adjusted by Bazett's formula may produce false QT prolongations".
+   - Dự án dùng `QT_IntBazett_Global` (PTB-XL+) và Bazett cho MIMIC (mục 12). Ghi đây là hạn chế; không đổi.
+4. **120 ms là tiêu chí thời gian QRS của block nhánh hoàn toàn, không phải mốc QRS bất thường chung.**
+   - Phần III tr. e236 khuyến nghị coi QRS > 110 ms ở người trên 16 tuổi là bất thường, và ghi rõ là tạm thời ("for the present").
+   - Tr. e237 định nghĩa ba loại ở người lớn:
+     - rối loạn dẫn truyền trong thất không đặc hiệu: > 110 ms;
+     - block nhánh phải không hoàn toàn: 110–120 ms;
+     - block nhánh trái không hoàn toàn: 110–119 ms.
+   - Code dùng 120 ms để tách L1 với L2. Vì vậy 105 → 118 ms là L1, dù vượt mốc 110 của phần III.
+   - Bài báo nên viết "120 ms = tiêu chí thời gian QRS của block nhánh hoàn toàn (phần III)". Đổi sang 110 ms là quyết định thiết kế; văn bản không bắt buộc.
+   - Đúng 120 ms: phần III xếp vào block nhánh hoàn toàn (≥) và ngoài block phân nhánh (< 120), nên code đọc đúng. Không trích tiêu chí WPW ("greater than 120 ms", e237) cho ngưỡng này.
+5. **Trục: văn bản không thống nhất ở đúng −30° và 90°.**
+   - Bảng ở tr. e236 ghi lệch trái "<−30°", khớp code. Bảng không in "> 90°" cho người lớn: mốc > 90° suy ra từ khoảng bình thường "−30° to 90°".
+   - Đoạn văn cùng trang viết "Left-axis deviation is −30° and beyond" và lệch phải vừa "from 90° to 120°", tức tính cả hai đầu mút.
+   - Trích bảng, không trích đoạn văn.
+   - Trong dữ liệu: dev/held-out có 14 ECG trục đúng −30° và 2 ECG đúng 90°. Nếu tính cả đầu mút, 23/1.200 mục AXIS của pilot sẽ đổi trạng thái vượt ngưỡng (4 L0, 15 L1, 4 L2; đều là dev).
+6. **Các mốc trên chỉ dành cho người lớn** (đã sửa, quyết định 25).
+   - Phần III cho trẻ em giá trị khác và đặt ranh giới ở 16 tuổi: "subjects older than 16 years of age" (e236), "children up to 16 years of age" (e237). Phần IV cho 450/460 ở "adult men and women".
+   - Code cũ không xét tuổi. PTB-XL có 92/21.799 ECG của người ≤ 16 tuổi; dev/held-out có 3: 13666 và 15001 (dev), 10822 (held-out).
+   - Ví dụ: 15001 (16 tuổi) đổi trục 78° → 108° bị gắn nhãn L2, nhưng 108° vẫn bình thường ở tuổi 8–16 (bình thường 0° đến 120°).
+7. **PR và nhịp tim chưa có nguồn.**
+   - Phần I–IV không cho số PR của block AV độ 1, cũng không định nghĩa nhịp chậm < 60 hay nhịp nhanh > 100 bpm.
+     - Phần II tr. 1326: "This listing does not specify diagnostic criteria for any of the statements". Tr. 1328 chỉ có tên mã: 21 Sinus tachycardia, 22 Sinus bradycardia, 82 Prolonged PR interval.
+     - Phần I tr. 1311 nói tiêu chí block AV độ 1 cần định nghĩa lại khi đo toàn cục.
+     - Phần III, nguồn cũ của nhịp tim, không có giá trị bpm nào.
+   - Câu gần nhất: phần II tr. 1330, bảng 4, mã 401: "HR change >20 bpm and <50 or >100 bpm". Đây là tiêu chí so sánh hai ECG nối tiếp. Nó khớp > 100, nhưng mốc dưới là 50.
+   - Nhãn SCP STACH/SBRAD của PTB-XL theo quy ước 100/60.
+   - Văn bản có thể dùng (chưa kiểm; cần tải PDF vào `refs/aha_ecg/`):
+     - hướng dẫn nhịp chậm ACC/AHA/HRS 2018 (Kusumoto, Circulation 2019;140:e382–e482, doi 10.1161/CIR.0000000000000628), cho block AV độ 1 và nhịp chậm xoang;
+     - hướng dẫn nhịp nhanh trên thất ACC/AHA/HRS 2015 (Page, Circulation 2016;133:e506–e574), cho nhịp nhanh xoang.
+   - Theo trí nhớ, chưa kiểm: hướng dẫn 2018 định nghĩa nhịp chậm xoang là < 50 bpm. Nếu đúng, mốc 60 bpm phải ghi là quy ước lâm sàng, hoặc cần nguồn khác.
+   - `04_freeze_rules.py` cảnh báo khi `thresholds.yaml` còn "CHƯA CÓ NGUỒN".
+8. **Không rõ giới** (đã sửa, quyết định 25). Code cũ áp mốc nam (450 ms) cho bản ghi không rõ giới; phần IV không có căn cứ cho việc này. Nay cờ `crosses_threshold_sex` để trống (None) khi không rõ giới. PTB-XL luôn có giới; bản ghi MIMIC không mang giới.
+9. **Block phân nhánh** (đã sửa, quyết định 25). Tiêu chí 4 của LAFB và LPFB là "QRS duration less than 120 ms" (e237). Code cũ cho phép nâng QRS lên ≥ 120 trên ECG có LAFB/LPFB, tức tạo C⁻ mâu thuẫn với phát biểu trong báo cáo. Kho cặp của pilot cũ có 63 lỗi như vậy (29 ở mức L2); 3 bộ ba L2 đã lọt vào pilot.
 
 ## 5. Dung sai đo (L0)
 
@@ -133,7 +182,12 @@ Với mỗi trường, mỗi độ lệch Δ và mỗi hướng:
 | Trục | 20, 30, 40, 50, 60° | 5, 10, 15 | lên và xuống | +90 / −30 |
 | Nhịp tim | 8, 10, 15, 20, 25 bpm | 2, 3, 5 | lên và xuống | 100 / 60 |
 
-Lỗi số đo chỉ đổi con số. Chỉ chọn ECG mà báo cáo **không** có phát biểu phụ thuộc vào trường bị đổi. Ví dụ: không đổi PR khi báo cáo có 1AVB, AFIB hay WPW; không đổi nhịp tim khi có STACH hay SBRAD. Danh sách đầy đủ ở `configs/consistency.yaml`, mục `measurement_exclude_codes`. Với MIMIC, dùng từ khóa trong báo cáo máy thay cho mã SCP.
+Lỗi số đo chỉ đổi con số. Chỉ chọn ECG mà báo cáo **không** có phát biểu phụ thuộc vào trường bị đổi. Ví dụ:
+- không đổi PR khi báo cáo có 1AVB, AFIB hay WPW;
+- không đổi nhịp tim khi có STACH hay SBRAD;
+- không đổi QRS khi có LAFB hay LPFB, vì tiêu chí 4 của hai block này là QRS < 120 ms (quyết định 25).
+
+Danh sách đầy đủ ở `configs/consistency.yaml`, mục `measurement_exclude_codes`. Với MIMIC, dùng từ khóa trong báo cáo máy thay cho mã SCP. Không sinh lỗi số đo trên ECG của người ≤ 16 tuổi, vì các ngưỡng ở mục 4 là của người lớn (`measurement_min_age_exclusive`, quyết định 25).
 
 ## 6. Mức nghiêm trọng cho lỗi số đo
 
@@ -441,6 +495,40 @@ Các quyết định này cố định cùng file quy tắc.
     - Tham chiếu của ta chỉ có một báo cáo (đã làm sạch, quyết định 18). E8 so tham chiếu tiếng Anh với tiếng Đức theo cách riêng.
     - Vì vậy dùng system prompt mà bài dùng cho các bộ dữ liệu khác: bỏ khối đó và một dòng trống sau nó. Code báo lỗi nếu file có cấu trúc khác dự kiến.
     - Bài không định nghĩa `total_score` trong mẫu JSON nên không dùng. Điểm = (correctness + completeness + specificity) / 6.
+24. **E7/E9 chỉ lấy ECG fold 10 của bệnh nhân mà ba mô hình sinh báo cáo chưa thấy** (`seen_by_generators`, `make_e7_e9` trong `src/ecgmeta/splits.py`; `e7.exclude_seen_by_generators` trong `configs/experiments.yaml`). **Đề xuất, chờ thầy xác nhận trước khi gắn tag.**
+    - Bằng chứng (kiểm tra 3, mục 15):
+      - PULSE-7B, GEM và ECG-R1 đều huấn luyện trên ECGInstruct. ECGInstruct chứa 816/2.198 ECG fold 10, chỉ ở dạng hỏi–đáp sinh từ nhãn (ECG-QA); không có báo cáo nào của fold 9–10.
+      - Bộ chia ban đầu: E7 có 365/1.000 ECG mô hình đã thấy, E9 có 35/100.
+    - Ba cách đã cân nhắc:
+      - (a) thay cả ba mô hình bằng MedGemma (đề cương mục 10): mất đúng ba mô hình kế hoạch muốn đo, và vẫn phải kiểm dữ liệu huấn luyện của MedGemma;
+      - (b) chọn lại E7/E9 chỉ từ ECG chưa thấy: **chọn**;
+      - (c) giữ bộ chia, thêm phân tích độ nhạy đã thấy / chưa thấy: E9 chỉ có 35 ECG đã thấy, quá ít để so.
+    - Lý do chọn (b):
+      - đúng ý của kiểm tra 3 (đánh giá trên ECG mô hình chưa thấy) mà vẫn giữ ba mô hình của kế hoạch;
+      - bộ chia chưa đóng băng, và chưa có kết quả nào trên E7/E9;
+      - loại theo **bệnh nhân**: một ECG cũng bị loại khi mô hình đã thấy ECG khác của cùng bệnh nhân (13 ECG fold 10; nếu chỉ loại theo ECG, 7 bệnh nhân của E7 và 2 của E9 sẽ còn ECG khác đã bị thấy).
+    - Kết quả (`03_make_splits.py`, 06/12):
+      - fold 10 còn 1.369 ECG chưa thấy theo bệnh nhân;
+      - E7: 1.000 ECG, 0 ECG và 0 bệnh nhân đã thấy, 610 ECG giữ từ bộ cũ. Theo nhãn split: 302 held-out, 275 dev, 423 bù từ fold 10 ngoài tập gốc;
+      - 423 ECG bù đều có siêu lớp và ≥ 1 trường số đo hợp lệ (trung bình 5,6/6), tức đạt điều kiện của tập gốc;
+      - siêu lớp của E7: NORM 260 → 360, MI 216 → 211, STTC 213 → 188, CD 197 → 177, HYP 113 → 64. Phần bù lấy ngẫu nhiên từ fold 10, nên giống phân bố của fold 10 hơn tập gốc (vốn cân bằng theo siêu lớp). Báo cáo kết quả E7 theo từng siêu lớp;
+      - E9: 100 ECG held-out, 20 mỗi siêu lớp, 23 giữ từ bộ cũ;
+      - dev, held-out, E8, MIMIC không đổi (sha256 trùng bản đã commit).
+    - Hạn chế còn lại:
+      - mô hình đã học báo cáo PTB-XL của fold 1–8, nên quen văn phong và phân bố nhãn của PTB-XL;
+      - ECG không thuộc phần train của ECG-QA có thể khác phần còn lại của fold 10 ở những đặc điểm chưa đo;
+      - chỉ kiểm được dữ liệu huấn luyện đã công bố.
+    - Hoàn tác: đặt `e7.exclude_seen_by_generators: null` rồi chạy lại `python scripts/03_make_splits.py`. Code tất định, cho lại đúng bộ chia ban đầu.
+25. **Lỗi số đo: ba luật theo văn bản AHA** (`configs/consistency.yaml`: `measurement_exclude_codes.QRS`, `measurement_min_age_exclusive`, `mimic_measurement_exclude_keywords.QRS`; `too_young_for_thresholds` trong `src/ecgmeta/ecgerr/consistency.py`; `_detail` trong `src/ecgmeta/ecgerr/levels.py`). **Đã làm trong code, chờ thầy xác nhận.**
+    - Không đổi ngưỡng nào. Ba luật áp đúng quy tắc sẵn có của kế hoạch ("chỉ chọn ECG mà báo cáo không có phát biểu phụ thuộc số bị đổi", mục 5.2) và đúng phạm vi văn bản nguồn ghi ở mục 4 (điểm 6, 8, 9).
+    - (a) Không đổi QRS trên ECG có LAFB hay LPFB. Tiêu chí 4 của hai block này là "QRS duration less than 120 ms" (phần III tr. e237). Với MIMIC, thêm từ khóa "fascicular block", "hemiblock", "lafb", "lpfb".
+    - (b) Không sinh lỗi số đo trên ECG của người ≤ 16 tuổi, vì các mốc là của người lớn (phần III tr. e236, e237; phần IV tr. e246). Bản ghi không có tuổi không bị loại: bản ghi MIMIC không mang tuổi, và MIMIC-IV đã loại người dưới 18 tuổi ở lần khám đầu.
+    - (c) Cờ `crosses_threshold_sex` của phân tích phụ QTc để trống khi không rõ giới (trước đây dùng mốc nam).
+    - Ảnh hưởng:
+      - dev/held-out có 3 ECG ≤ 16 tuổi, và 104 ECG có LAFB/LPFB từng đủ điều kiện đổi QRS (51 dev, 53 held-out);
+      - kho cặp của pilot cũ có 63 lỗi QRS trên ECG LAFB/LPFB (29 ở mức L2) và 14 lỗi số đo trên ECG ≤ 16 tuổi; 3 bộ ba L2 loại đầu đã vào pilot.
+    - Pilot chạy lại ngày 06/12; bản cũ lưu ở `ecgerr/archive/20261206-120808/`. Bản mới không còn bộ ba nào thuộc hai trường hợp trên. Tỷ lệ giữ lại của kiểm tra A vẫn 100% ở mọi ô template / ngân hàng câu.
+    - Tắt từng luật: bỏ LAFB, LPFB khỏi `measurement_exclude_codes.QRS`; đặt `measurement_min_age_exclusive: null`.
 
 ## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
 
@@ -487,11 +575,19 @@ Kết quả cho nguồn (ii) của bộ B: 990 mẫu (text, nhãn) khác nhau tr
 
 **Kiểm tra 3: fold 10 có sạch với ba mô hình sinh báo cáo không:**
 
-| Mô hình | Fold PTB-XL dùng để huấn luyện (trích dẫn) | Trang / mục | Đã thấy fold 10? | Định dạng đầu vào | Script vẽ ảnh |
+| Mô hình | Dữ liệu huấn luyện (trích dẫn) | Trang / mục | Đã thấy fold 10? | Định dạng đầu vào | Script vẽ ảnh |
 |---|---|---|---|---|---|
-| PULSE-7B | | | | | |
-| GEM | | | | | |
-| ECG-R1-8B | | | | | |
+| PULSE-7B (`PULSE-ECG/PULSE-7B`) | ECGInstruct: "we collect ECG data from four different sources … PTB-XL …; MIMIC-IV-ECG …; CODE-15% …; ECG-QA …, constructed based on PTB-XL". Bài không nói dùng fold nào | arXiv 2410.19008v1 §2.3, §2.4, phụ lục D bảng A1. Benchmark báo cáo §3.1: "500 randomly selected reports from the test set of PTB-XL" (cả 500 đều thuộc fold 10) | **Có**: 816 ECG, chỉ ở dạng hỏi–đáp / phân loại sinh từ nhãn; không có báo cáo nào của fold 9–10 | Chỉ ảnh | Không có trong repo (bài: ECG-image-kit, phụ lục C) |
+| GEM (`LANSG/GEM`) | "The training of GEM involves two datasets: the ECG-Instruct data from PULSE …, and our generated ECG-Grounding data" (30k, chỉ MIMIC-IV-ECG) | arXiv 2503.06073v2 §4.1. Đánh giá §4.2: PTB-XL 2.041 mẫu, đều thuộc fold 10, bài gọi là "out-domain" | **Có**: cùng 816 ECG, ở dạng ảnh và tín hiệu | Ảnh + tín hiệu 12×5000 (cần cả hai) | `gem_generation/ecg-image-generator/gen_ecg.sh` (12×1, 200 dpi) |
+| ECG-R1-8B (`PKUDigitalHealth/ECG-R1-8B-RL`) | "We define [the SFT set] as the union of our ECG Protocol-Guided Grounding CoT and ECGInstruct" (CoT 30k từ MIMIC-IV-ECG; RL trên 3.948 mẫu MIMIC) | arXiv 2602.04279v3 §3.1, §2.2 | **Có**: cùng 816 ECG | Ảnh và/hoặc tín hiệu 12×5000 | Không có trong repo |
+
+Cách xác định (kiểm 04/12, tính lại 06/12):
+- Không bài nào nói fold. Fold lấy bằng cách ghép ID PTB-XL trong dữ liệu huấn luyện đã công bố với cột `strat_fold` của `ptbxl_database.csv`.
+  - Nguồn: `ECGInstruct.json` của `PULSE-ECG/ECGInstruct` @ `264a7a39`. File huấn luyện của GEM (`ECG_Grounding_30k.json`) và ECG-R1 (`train_set/ECGInstruct.jsonl`) chứa đúng cùng tập ID PTB-XL.
+  - Script: `scripts/02b_ecginstruct_overlap.py`. Danh sách: `annotations/provenance/ecginstruct_ptbxl_ids.csv`.
+- Vì sao fold 10 lọt vào: ECG-QA chia train/test theo bệnh nhân (8:2), không theo fold PTB-XL (arXiv 2306.15681 §3). ECGInstruct lấy phần train của ECG-QA.
+- Cả ba mô hình (giấy phép Apache-2.0) dùng kiến trúc riêng mà vLLM không nạp được. Phải chạy bằng mã suy luận gốc của từng repo (`configs/models.yaml`, `adapter: command`).
+- Kế hoạch (Kiểm tra 3) ghi: "Nếu một mô hình đã thấy fold 10, ghi rõ trong hạn chế và cân nhắc thay mô hình (đề cương mục 10 gợi ý MedGemma)". Cách xử lý đề xuất ở quyết định 24.
 
 ## 16. Sai lệch so với kế hoạch
 

@@ -22,6 +22,55 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - E5 chỉ gồm #8–#12, đúng kế hoạch ("phần LLM của #14 nếu tái tạo"): CRIMSON chạy mô hình riêng, không đổi backbone.
   - Nhóm `transfer` = GREEN, RaTEScore, CRIMSON. Trong `gpu_queue_A.sh`, CRIMSON chạy ở tiến trình riêng, sau bước chạy thử.
 
+- **Kiểm tra 3 và chia lại E7/E9 (chiều 06/12)**:
+  - `scripts/02b_ecginstruct_overlap.py` tải `ECGInstruct.json` của `PULSE-ECG/ECGInstruct` @ `264a7a39` (1,34 GB, kiểm sha256 LFS) vào `data/ecginstruct/` rồi đọc từng bản ghi. Kết quả ở `annotations/provenance/ecginstruct_ptbxl_ids.csv`:
+    - 1.156.110 bản ghi, trong đó 288.783 bản ghi PTB-XL, tức 18.720 ECG;
+    - fold 9 có 809 ECG, fold 10 có 816; không có báo cáo nào của fold 9–10.
+    - Tập ID trùng với lần kiểm ngày 04/12.
+  - Bảng kiểm tra 3 (RULES.md mục 15) ghi kèm trích dẫn và mục của từng bài.
+  - Chia lại E7/E9 không dùng bệnh nhân mà mô hình đã thấy (quyết định 24, đề xuất).
+    - Lần đầu loại theo ECG. Sau đó thấy 7 bệnh nhân của E7 (2 của E9) có ECG khác đã bị thấy, nên đổi sang loại theo bệnh nhân.
+    - Chỉ `e7.csv`, `e9.csv`, `e7_swap.csv` đổi; dev, held-out, E8, MIMIC trùng sha256 bản đã commit.
+    - E7 còn 0 ECG / 0 bệnh nhân đã thấy, E9 vẫn 20 ECG mỗi siêu lớp. E7 nghiêng về NORM hơn (360 so với 260), vì 423 ECG bù lấy ngẫu nhiên từ fold 10.
+  - `configs/models.yaml`: ghi revision, prompt và cách giải mã của PULSE-7B, GEM, ECG-R1-8B (chưa chạy). Cả ba cần mã suy luận gốc, vì vLLM không nạp được kiến trúc của chúng.
+- **Đối chiếu ngưỡng với văn bản AHA (chiều 06/12)**:
+  - 4 PDF ở `refs/aha_ecg/`, thư mục không đưa vào git. Mỗi ngưỡng qua ba bước agent:
+    - tìm câu trong văn bản;
+    - chép lại câu đó trên ảnh trang, đọc <, ≥ và dấu trừ trên ảnh;
+    - tìm cách bác bỏ.
+  - PR có thêm một agent đọc tuần tự toàn văn và trích lại bằng công cụ thứ hai.
+  - Kết quả ghi ở RULES.md mục 4 và trường `source` của `configs/thresholds.yaml`. Giá trị không đổi.
+    - QRS ≥ 120 (phần III tr. e236, e237) và trục (phần III tr. e236, bảng) khớp đúng.
+    - QTc 450/460 (phần IV tr. e246): văn bản dùng ≥, code dùng >.
+    - QTc > 500 không có trong loạt văn bản, giữ nguồn Drew 2010.
+    - PR > 200 và nhịp tim 60/100 không có trong phần I–IV. Nguồn cũ "phần III" của nhịp tim sai: phần III không có giá trị bpm nào.
+  - `04_freeze_rules.py` cảnh báo khi `thresholds.yaml` còn "CHƯA CÓ NGUỒN".
+- **Sửa bộ sinh lỗi số đo (quyết định 25)**:
+  - Không đổi QRS trên ECG có LAFB/LPFB, vì tiêu chí 4 của hai block này là QRS < 120 ms.
+  - Không sinh lỗi số đo trên ECG của người ≤ 16 tuổi.
+  - Cờ QTc theo giới để trống khi không rõ giới.
+  - Số ECG đủ điều kiện (`outputs/tables/ecgerr_type_coverage.csv`): QRS 1.153 → 1.047; AXIS, HR, PR, QTc giảm 2–3.
+  - Chạy lại pilot: `python scripts/07_ecgerr.py pilot`, bản cũ lưu tự động ở `ecgerr/archive/20261206-120808/`.
+    - Vẫn 495 bộ ba (165 chờ LLM) và 3.000 cặp L0.
+    - Tỷ lệ giữ lại của kiểm tra A là 100% ở cả 26 ô template / ngân hàng câu, trước và sau khi sửa.
+    - Không còn lỗi số đo nào trên ECG ≤ 16 tuổi, cũng không còn lỗi QRS nào trên ECG LAFB/LPFB.
+  - Test mới:
+    - `tests/test_splits_e7.py`: E7/E9 không chứa ECG hay bệnh nhân đã thấy;
+    - ba test trong `tests/test_errors_levels.py`: LAFB/LPFB, tuổi, giới.
+  - Kết quả `pytest`: 84 qua, 1 bỏ qua.
+- **Gặp (chiều 06/12)**:
+  - Cả ba mô hình sinh báo cáo đã thấy 816 ECG fold 10. Nguyên nhân: ECG-QA chia train/test theo bệnh nhân, không theo fold PTB-XL, và ECGInstruct lấy phần train của ECG-QA.
+  - Bộ sinh lỗi cũ có hai chỗ sai:
+    - nâng QRS lên ≥ 120 trên ECG có LAFB/LPFB: 63 lỗi trong kho cặp pilot, trong đó 3 bộ ba L2 đã vào pilot;
+    - áp ngưỡng người lớn cho trẻ em: 14 lỗi trong kho cặp, chưa bộ ba nào vào pilot. Ví dụ ECG 15001 (16 tuổi) có trục 78° → 108° bị gắn nhãn L2.
+- **Quyết định (chiều 06/12)**:
+  - Quyết định 24 là đề xuất. Quyết định 25 đã làm trong code. Cả hai chờ thầy xác nhận trước khi gắn tag.
+  - Chưa đổi, chờ thầy:
+    - chiều so sánh QTc phụ (≥ hay >);
+    - mốc QRS chung (phần III dùng > 110 ms);
+    - cách đọc trục ở đúng −30° / 90°;
+    - nguồn cho PR và nhịp tim. Đề xuất tải thêm hướng dẫn nhịp chậm ACC/AHA/HRS 2018 và hướng dẫn nhịp nhanh trên thất ACC/AHA/HRS 2015 vào `refs/aha_ecg/`.
+
 ## 04/12/2026
 
 - **Đã làm**:

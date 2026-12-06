@@ -2,29 +2,30 @@
 # Các giá trị đề xuất đã được thầy duyệt ngày 03/12/2026 (xem RULES.md).
 approved: "đã duyệt ngày 03/12/2026"
 
-# --- Ngưỡng chẩn đoán (đề cương mục 3.5; đối chiếu AHA/ACCF/HRS 2009 phần III, IV) ---
-# TODO(04/12): ghi số trang của văn bản AHA/ACCF/HRS 2009 vào trường source (cần PDF tải bằng trình duyệt vào
-# refs/aha_ecg/; trang chính thức chặn công cụ tự động). PR và HR có thể không thuộc phần III: xem RULES.md mục 4.
+# --- Ngưỡng chẩn đoán (đề cương mục 3.5) ---
+# Nguồn đối chiếu trên PDF ngày 06/12/2026 (refs/aha_ecg/, không đưa vào git). Số trang là số in trên Circulation.
+# Giá trị giữ nguyên như đã duyệt. Chỗ văn bản khác code (chiều so sánh, phạm vi dùng, chỉ cho người lớn) ghi ở
+# RULES.md mục 4, chờ thầy xem. "CHƯA CÓ NGUỒN" = phần I–IV không có ngưỡng này; 04_freeze_rules.py cảnh báo.
 diagnostic_thresholds:
   PR:
     upper: 200          # ms, block AV độ 1
-    source: "AHA/ACCF/HRS 2009 phần III, tr. __"
+    source: "CHƯA CÓ NGUỒN: phần I–IV không cho số PR của block AV độ 1. Phần II (Mason 2007, Circulation 2007;115:1325-1332) tr. 1328 chỉ có tên mã 82 'Prolonged PR interval'; tr. 1326: 'This listing does not specify diagnostic criteria for any of the statements.'"
   QRS:
-    upper: 120          # ms, QRS rộng / block nhánh
-    source: "AHA/ACCF/HRS 2009 phần III, tr. __"
+    upper: 120          # ms, thời gian QRS của block nhánh hoàn toàn (so sánh >=)
+    source: "Surawicz 2009 (phần III), Circulation 2009;119:e235-e240, tr. e236 (Complete RBBB, tiêu chí 1) và e237 (Complete LBBB, tiêu chí 1): 'QRS duration greater than or equal to 120 ms in adults'"
   QTc:
     upper: 500          # ms, phân tích chính (không phụ thuộc giới)
     upper_male: 450     # phân tích phụ
     upper_female: 460   # phân tích phụ
-    source: "> 500: Drew BJ et al. Circulation 2010;121:1047-1060 (doi 10.1161/CIRCULATIONAHA.109.192704), 'For both males and females, a QTc >500 ms is considered highly abnormal.'; 450/460: AHA/ACCF/HRS 2009 phần IV, tr. __"
+    source: "> 500: Drew BJ et al. Circulation 2010;121:1047-1060 (doi 10.1161/CIRCULATIONAHA.109.192704), 'For both males and females, a QTc >500 ms is considered highly abnormal.'; 450/460: Rautaharju 2009 (phần IV), Circulation 2009;119:e241-e250, tr. e246, Recommendation: 'the adjusted QT of 460 ms or longer in women and 450 ms or longer in men be considered a prolonged QT interval' (văn bản dùng >=, code dùng >)"
   AXIS:
     lower: -30          # độ, lệch trái
     upper: 90           # độ, lệch phải
-    source: "AHA/ACCF/HRS 2009 phần III, tr. __"
+    source: "Surawicz 2009 (phần III), tr. e236, bảng 'Mean Frontal Plane Axis', dòng Adult: bình thường '−30° to 90°', lệch trái '<−30°'"
   HR:
     lower: 60           # bpm, nhịp chậm
     upper: 100          # bpm, nhịp nhanh
-    source: "AHA/ACCF/HRS 2009 phần III, tr. __"
+    source: "CHƯA CÓ NGUỒN: phần I–IV không định nghĩa nhịp chậm < 60 / nhanh > 100; phần III không có giá trị bpm nào. Gần nhất: phần II tr. 1330, bảng 4, mã 401 'HR change >20 bpm and <50 or >100 bpm' (so sánh hai ECG nối tiếp)."
 
 # --- Dung sai đo (L0) ---
 tolerances:

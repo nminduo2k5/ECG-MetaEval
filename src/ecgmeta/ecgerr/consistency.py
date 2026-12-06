@@ -63,9 +63,16 @@ def contradictions(codes: set[str], meas: dict[str, int]) -> list[dict]:
     return out
 
 
+def too_young_for_thresholds(s: dict) -> bool:
+    """The diagnostic thresholds (RULES.md mục 4) are adult values; Part III puts the line at 16 years."""
+    lim = consistency_cfg().get("measurement_min_age_exclusive")
+    age = s.get("age")
+    return lim is not None and age is not None and int(age) <= int(lim)
+
+
 def measurement_excluded(s: dict, field: str) -> bool:
     excl = consistency_cfg().get("measurement_exclude_codes", {}).get(field, [])
-    return S.has_any(s, excl)
+    return S.has_any(s, excl) or too_young_for_thresholds(s)
 
 
 def mimic_measurement_excluded(report: str, field: str) -> bool:

@@ -1,7 +1,8 @@
 """Data splits (mục 4.1). Every list is saved under splits/ and committed before any metric runs.
 
 splits/dev.csv, splits/heldout.csv      base pool (~2.000 ECG, fold 9-10), 50/50 by patient
-splits/e7.csv, splits/e7_swap.csv       1.000 ECG fold 10 + fixed other-patient pairing
+splits/e7.csv, splits/e7_swap.csv       1.000 ECG fold 10 (none seen by the report generators in training,
+                                        RULES.md decision 24) + fixed other-patient pairing
 splits/e9.csv                           100 ECG of E7 in the held-out half
 splits/mimic_dev.csv, mimic_heldout.csv ~1.000 MIMIC records, 50/50 by subject_id
 splits/e8.csv                           pool ECGs whose original PTB-XL report is German
@@ -14,7 +15,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
-from .config import MEAS_FIELDS, PATHS, experiments
+from .config import MEAS_FIELDS, PATHS, REPO_ROOT, experiments
 
 SPLIT_COLS = ["ecg_id", "patient_id", "superclass", "strat_fold"]
 
@@ -73,18 +74,35 @@ def make_pool_and_split(db: pd.DataFrame, meas: pd.DataFrame, statements: pd.Dat
     return dev, ho
 
 
+def seen_by_generators() -> set[int]:
+    """PTB-XL ecg_ids in the report generators' training data (ECGInstruct; scripts/02b_ecginstruct_overlap.py),
+    kept out of E7/E9 together with every other ECG of the same patients (RULES.md decision 24).
+    Empty when e7.exclude_seen_by_generators is null."""
+    rel = experiments()["e7"].get("exclude_seen_by_generators")
+    if not rel:
+        return set()
+    p = REPO_ROOT / rel
+    if not p.exists():
+        raise FileNotFoundError(f"{rel} is missing: python -I scripts/02b_ecginstruct_overlap.py")
+    return set(pd.read_csv(p)["ecg_id"].astype(int))
+
+
 def make_e7_e9(db: pd.DataFrame, statements: pd.DataFrame, dev: pd.DataFrame, ho: pd.DataFrame) -> dict[str, pd.DataFrame]:
     from .data.ptbxl import main_superclass
 
     e7cfg, e9cfg = experiments()["e7"], experiments()["e9"]
     seed = int(experiments()["seeds"]["split"])
+    seen = seen_by_generators()
+    # patient level: an ECG is also out when the generators saw another ECG of the same patient
+    seen_patients = set(db.loc[db.index.isin(seen), "patient_id"])
+    seen = seen | set(db.index[db["patient_id"].isin(seen_patients)])
     pool = pd.concat([dev.assign(split="dev"), ho.assign(split="heldout")])
-    fold = pool[pool["strat_fold"] == e7cfg["fold"]]
+    fold = pool[(pool["strat_fold"] == e7cfg["fold"]) & ~pool["ecg_id"].isin(seen)]
     n = e7cfg["n_ecg"]
     if len(fold) >= n:
         e7 = fold.sample(n=n, random_state=seed)
     else:  # top up from fold-10 ECGs outside the pool
-        extra = db[(db["strat_fold"] == e7cfg["fold"]) & (~db.index.isin(pool["ecg_id"]))].copy()
+        extra = db[(db["strat_fold"] == e7cfg["fold"]) & (~db.index.isin(pool["ecg_id"])) & (~db.index.isin(seen))].copy()
         extra["superclass"] = extra["scp_codes"].apply(lambda d: main_superclass(d, statements))
         extra = extra.reset_index().rename(columns={"index": "ecg_id"})
         extra["split"] = "none"
@@ -108,6 +126,7 @@ def make_e7_e9(db: pd.DataFrame, statements: pd.DataFrame, dev: pd.DataFrame, ho
     else:  # pragma: no cover
         raise RuntimeError("could not build an other-patient derangement")
     swap = pd.DataFrame({"ecg_id": ids, "patient_id": pats, "swap_ecg_id": ids[perm], "swap_patient_id": pats[perm]})
+    assert not set(e7["ecg_id"]) & seen, "E7 contains ECGs seen by the report generators"
     _save(e7, "e7.csv")
     _save(e9, "e9.csv")
     _save(swap, "e7_swap.csv")

@@ -32,7 +32,8 @@ def base_struct(rec: dict, add_default_negative: bool = True) -> dict:
     ]
     meas = {f: int(v) for f, v in rec.get("meas", {}).items()
             if f in fields and rec.get("meas_valid", {}).get(f, True) and v is not None}
-    s = {"findings": findings, "meas": meas, "sex": rec.get("sex", "U")}
+    # age: measurement errors skip ECGs of patients <= 16 y (consistency.measurement_excluded, RULES.md quyết định 25)
+    s = {"findings": findings, "meas": meas, "sex": rec.get("sex", "U"), "age": rec.get("age")}
     if add_default_negative and not (codes(s) & INJURY_OR_STE):
         s["findings"].append({"code": "STE_", "certainty": "definite", "negated": True})
     return s
