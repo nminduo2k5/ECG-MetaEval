@@ -26,7 +26,18 @@ uv pip install -q --python "$PY" -c "$WORK/ecgr1_constraints.txt" -r "$REPO/requ
   transformers==4.57.1 tokenizers==0.22.1 datasets==3.6.0 peft==0.17.1 trl==0.23.1 accelerate==1.10.1 \
   huggingface_hub==0.35.3 modelscope==1.31.0 qwen_vl_utils==0.0.14 wfdb==4.3.0 ftfy regex fsspec scikit-learn \
   pandas scipy safetensors
-SNAP=$("$PY" -c "from huggingface_hub import snapshot_download as s; print(s('PKUDigitalHealth/ECG-R1-8B-RL', revision='$REV'))")
+# weights + configs + args.json only (the repo also holds trainer leftovers: rng_state_*.pth, scheduler.pt, ...)
+SNAP=$("$PY" -c "from huggingface_hub import snapshot_download as s; print(s('PKUDigitalHealth/ECG-R1-8B-RL', revision='$REV', allow_patterns=['*.json', '*.safetensors', '*.jinja', '*.txt']))")
+# --load_args false: our system prompt must be the one the authors' runs read from args.json
+"$PY" - "$SNAP/args.json" "$(dirname "$0")/../../configs/models.yaml" << 'PY'
+import json, re, sys
+want = json.load(open(sys.argv[1]))["system"]
+m = re.search(r"ECG-R1-8B:.*?\n    system_prompt: \"(.*?)\"\n", open(sys.argv[2], encoding="utf-8").read(), re.S)
+got = m.group(1) if m else None
+if got != want:
+    sys.exit(f"system prompt differs from args.json:\n  models.yaml: {got!r}\n  args.json:   {want!r}")
+print("system prompt matches args.json")
+PY
 if [ ! -f "$COCA_PT" ]; then
   "$PY" "$(dirname "$0")/coca_standin.py" --model-dir "$SNAP" --prefix model.ecg_tower. --out "$COCA_PT"
 fi

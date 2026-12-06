@@ -159,6 +159,9 @@ def test_ecg_r1_wrapper_maps_swift_rows_back_to_items(tmp_path):
         it["generation"] = {**it["generation"], "system_prompt": "You are a helpful, harmless clinical ECG assistant.",
                             "decoding": {"temperature": 0.0, "max_new_tokens": 2048}}
     man.write_text("".join(json.dumps(it) + "\n" for it in lines), encoding="utf-8")
+    for it in lines:                       # the wrapper checks every input file before starting swift
+        for f in (it["image"], it["wfdb"] + ".hea", it["wfdb"] + ".dat"):
+            Path(f).write_bytes(b"x")
     env = {**_env(), "NPROC_PER_NODE": "8"}
     r = subprocess.run([sys.executable, str(GEN / "ecg_r1.py"), "--manifest", str(man), "--repo", str(repo),
                         "--batch-size", "2", "--poll", "0.05", "--swift", sys.executable, str(fake)],
@@ -170,3 +173,5 @@ def test_ecg_r1_wrapper_maps_swift_rows_back_to_items(tmp_path):
     assert {"mostly_exclamation", "no_think_close", "no_answer"} <= set(flags)
     env_json = json.loads((man.parent / "ecg_r1_env.json").read_text())
     assert "--model_revision" in env_json["command"] and env_json["batch_size"] == 2
+    cmd = env_json["command"]
+    assert cmd[cmd.index("--load_args") + 1] == "false" and cmd[cmd.index("--val_dataset_shuffle") + 1] == "false"

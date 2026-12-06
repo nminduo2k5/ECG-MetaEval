@@ -11,7 +11,13 @@ Differences from inference.sh, all recorded in <manifest folder>/ecg_r1_env.json
   * one process, no DDP (NPROC_PER_NODE unset); with 2 visible GPUs swift splits the model (device_map auto);
   * --torch_dtype float16 on T4 (no bf16 on Turing); use --dtype bfloat16 on L4 / A100 (the authors' dtype);
   * batch 8 instead of 32 (memory); greedy text can change with batch shape, dtype and GPU, so keep them fixed;
-  * --strict true and --result_path, for bookkeeping only.
+  * --strict true and --result_path, for bookkeeping only;
+  * --load_args false always: the authors passed a local checkpoint folder, so swift also read its args.json
+    (system prompt, bf16, attn_impl). We pass those values explicitly instead (setup_ecg_r1.sh checks that the
+    system prompt in configs/models.yaml equals the one in args.json);
+  * --dataset_shuffle false / --val_dataset_shuffle false, so result rows keep the job order (rows map by position).
+Leads go in PTB-XL order (I, II, III, aVR, aVL, aVF, V1-V6), as the authors' load_ecg reads any record; their MIMIC
+training records store aVF before aVL (RULES.md quyết định 27).
 
     Kaggle 2xT4:
     GEN_COMMAND_ECG_R1_8B="/kaggle/tmp/venv-ecgr1/bin/python scripts/generators/ecg_r1.py --manifest {manifest} \
@@ -82,6 +88,11 @@ def main() -> None:
     bad = [it["key"] for it in items if not it.get("wfdb") or not it.get("image")]
     if bad:
         sys.exit(f"ECG-R1 reads image and signal: {len(bad)} items lack one (e.g. {bad[0]})")
+    # swift infer runs with strict=True: one missing file raises and kills the whole run (pt_engine.py L512-513)
+    missing = [f for it in items for f in (it["image"], it["wfdb"] + ".hea", it["wfdb"] + ".dat")
+               if not Path(f).is_file()]
+    if missing:
+        sys.exit(f"{len(missing)} input files missing (e.g. {missing[0]})")
     gen = items[0]["generation"]
     dec = gen.get("decoding", {})
     tmp = Path(tempfile.mkdtemp(prefix="ecg_r1_", dir=Path(a.manifest).parent))
@@ -92,10 +103,9 @@ def main() -> None:
            "--infer_backend", "pt", "--task_type", "causal_lm", "--val_dataset", str(jobs), "--result_path", str(result),
            "--max_batch_size", str(a.batch_size), "--write_batch_size", str(a.batch_size), "--strict", "true",
            "--max_new_tokens", str(dec.get("max_new_tokens", 2048)), "--temperature", str(dec.get("temperature", 0.0)),
-           "--repetition_penalty", str(dec.get("repetition_penalty", 1.0))]
-    if Path(a.model).exists():
-        cmd += ["--load_args", "false"]          # local folder: do not read the RL args.json (missing register file)
-    else:
+           "--repetition_penalty", str(dec.get("repetition_penalty", 1.0)), "--load_args", "false",
+           "--dataset_shuffle", "false", "--val_dataset_shuffle", "false"]
+    if not Path(a.model).exists():
         cmd += ["--model_revision", a.model_revision]
     if a.device_map:
         cmd += ["--device_map", a.device_map]

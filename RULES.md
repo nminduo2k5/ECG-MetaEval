@@ -575,6 +575,8 @@ Các quyết định này cố định cùng file quy tắc.
       - GEM và ECG-R1: bộ vẽ trong repo GEM (c8a580f), đúng lệnh `gen_ecg.sh` của tác giả: 12x1, 200 dpi, không header. ECG-R1 không có script vẽ; ảnh grounding lúc huấn luyện là ảnh của bộ vẽ này.
       - Không in header vì header lộ nhịp tim, khoảng, trục, tuổi, giới và phá điều kiện tín hiệu 0.
     - GEM và ECG-R1 đọc thêm bản ghi WFDB 500 Hz (records500), đúng như tác giả đưa vào.
+    - Thứ tự chuyển đạo: đưa bản ghi PTB-XL đúng thứ tự gốc (I, II, III, aVR, aVL, aVF, V1–V6). `load_ecg` của ECG-R1 không sắp lại chuyển đạo, trong khi bản ghi MIMIC-IV dùng khi huấn luyện để aVF trước aVL. Giữ nguyên vì đó là cách mã của tác giả đọc mọi bản ghi; ghi là hạn chế. **Chờ thầy xác nhận.**
+    - Bộ vẽ của GEM chạy với matplotlib 3.9.4, đúng phiên bản ghi trong ảnh huấn luyện và ảnh test của GEM/ECG-R1 (`venv-render-gem`).
     - Tín hiệu 0: một bản ghi 0 duy nhất (12 x 5000, 500 Hz, fmt 16, 1000/mV) và một ảnh của nó cho mọi ECG. Vẽ riêng từng ECG chỉ thêm khác biệt ngẫu nhiên (font, độ xám nét), không thêm thông tin.
     - ECG bệnh nhân khác: đúng ảnh và bản ghi của điều kiện thật của ECG đối tác (splits/e7_swap.csv là một hoán vị của 1.000 ECG E7).
     - Đầu vào giống hệt (cùng mô hình, revision, commit mã, cài đặt sinh và sha256 của từng đầu vào mô hình đọc) chỉ gọi mô hình một lần; các mục còn lại ghi lại báo cáo đó kèm `reused_from` (`run_generators.input_id`). Giải mã tham lam nên chạy lại cho cùng kết quả. Mỗi mô hình vì vậy cần khoảng 1.001 lượt cho E7 thay vì 3.000.

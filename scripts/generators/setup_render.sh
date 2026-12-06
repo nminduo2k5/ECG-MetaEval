@@ -5,7 +5,7 @@
 #   python scripts/09_generate_reports.py render --model PULSE-7B --set e7 --conditions real zeroed swap \
 #       --render-py $WORK/venv-render/bin/python --tool-dir $WORK/ecg-image-kit
 #   python scripts/09_generate_reports.py render --model GEM --set e7 --conditions real zeroed swap \
-#       --render-py $WORK/venv-render/bin/python --tool-dir $WORK/GEM          # images shared with ECG-R1
+#       --render-py $WORK/venv-render-gem/bin/python --tool-dir $WORK/GEM   # shared with ECG-R1
 source "$(dirname "$0")/_setup_lib.sh"
 VENV=${RENDER_VENV:-$WORK/venv-render}
 KIT=$WORK/ecg-image-kit
@@ -25,3 +25,12 @@ for d in HandwrittenText CreasesWrinkles; do
 done
 "$VENV/bin/python" -c "import wfdb, matplotlib; print('render venv: wfdb', wfdb.__version__, 'matplotlib', matplotlib.__version__)"
 freeze "$VENV/bin/python" render
+# GEM profile (GEM, ECG-R1): the training and test PNGs of GEM / ECG-R1 carry 'Matplotlib version3.9.4' (LANSG
+# ECG-Grounding mimic_gen and ptb-xl-gen-image, 2200x1700, 200 dpi, opaque), so this profile gets its own venv with
+# that matplotlib. Pass --render-py $WORK/venv-render-gem/bin/python for --model GEM.
+GEMV=${RENDER_GEM_VENV:-$WORK/venv-render-gem}
+make_venv "$GEMV"
+uv pip install -q --python "$GEMV/bin/python" -r "$KIT/codes/ecg-image-generator/requirements.txt"
+uv pip install -q --python "$GEMV/bin/python" "matplotlib==3.9.4"
+"$GEMV/bin/python" -c "import matplotlib as m; assert m.__version__ == '3.9.4', m.__version__; print('gem render venv ok')"
+freeze "$GEMV/bin/python" render_gem
