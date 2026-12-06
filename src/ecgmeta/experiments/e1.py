@@ -1,10 +1,13 @@
 """E1 — validity of ECGErr (bảng T2): taxonomy + #triples + checker-A retention by error type x
-realization; medical-student correctness with Wilson 95% CI."""
+realization; medical-student correctness with Wilson 95% CI.
+
+T2 columns (đề cương TABLE 22): loại, cách cài, ví dụ, mức nghiêm trọng (and the alternative order), ngưỡng
+(diagnostic threshold and L0 tolerance of the measurement fields), số bộ ba, dev hay held-out."""
 from __future__ import annotations
 
 import pandas as pd
 
-from ..config import PATHS, taxonomy
+from ..config import PATHS, taxonomy, thresholds
 from ..ecgerr.build import retention_table
 from ..stats.core import wilson
 from .common import save_table
@@ -12,15 +15,51 @@ from .common import save_table
 YES = {"co", "có", "yes", "y", "1", "true", "dung", "đúng"}
 
 
-def t2_table() -> pd.DataFrame:
-    allg = pd.read_parquet(PATHS.ecgerr_dir / "all_generated.parquet")
+def _threshold_text(field: str) -> str:
+    """'QRS ≥ 120 ms' style text for one field from thresholds.yaml (diagnostic_thresholds)."""
+    th = thresholds()["diagnostic_thresholds"].get(field, {})
+    unit = {"HR": "bpm", "AXIS": "°"}.get(field, "ms")
+    parts = []
+    if "lower" in th:
+        parts.append(f"< {th['lower']}")
+    if "upper" in th:
+        parts.append(f"{'≥' if field == 'QRS' else '>'} {th['upper']}")
+    txt = f"{field} {' hoặc '.join(parts)} {unit}".strip() if parts else ""
+    if field == "QTc" and "upper_male" in th:
+        txt += f" (phụ: nam > {th['upper_male']}, nữ > {th['upper_female']})"
+    return txt
+
+
+def taxonomy_columns(error_type: str) -> dict:
+    """T2 columns copied from taxonomy.yaml (Bảng 13) and thresholds.yaml for one error type."""
+    spec = taxonomy()["error_types"].get(error_type, {})
+    fields = spec.get("fields") or []
+    sev, alt = spec.get("severity"), spec.get("severity_alt")
+    if sev == "by_level":
+        ms = thresholds()["measurement_severity"]
+        sev = f"theo mức: L0 {ms['L0']}, L1 {ms['L1']}, L2 {ms['L2']}" + (
+            f"; QTc L2 > 500 ms: {ms['QTc_L2_above_500']}" if "QTc" in fields else "")
+        alt = "theo mức" if alt == "by_level" else alt
+    tol = thresholds()["tolerances"]
+    return {"name_vi": spec.get("name_vi"), "group_vi": spec.get("group_vi"), "family": spec.get("family"),
+            "how_vi": spec.get("how_vi"), "example": spec.get("example"), "severity": sev, "severity_alt": alt,
+            "threshold": "; ".join(_threshold_text(f) for f in fields) or None,
+            "l0_tolerance": "; ".join(f"{f} ±{tol[f]}" for f in fields if f in tol) or None}
+
+
+def t2_table(allg: pd.DataFrame | None = None) -> pd.DataFrame:
+    allg = pd.read_parquet(PATHS.ecgerr_dir / "all_generated.parquet") if allg is None else allg
     ret = retention_table(allg)
-    tax = taxonomy()["error_types"]
-    ret["name_vi"] = ret["error_type"].map(lambda t: tax[t]["name_vi"])
-    ret["family"] = ret["error_type"].map(lambda t: tax[t]["family"])
-    pivot = ret.pivot_table(index=["error_type", "name_vi", "family", "error_split"], columns="realization",
+    meta = pd.DataFrame([{"error_type": t, **taxonomy_columns(t)} for t in ret["error_type"].unique()])
+    ret = ret.merge(meta[["error_type", "name_vi", "family"]], on="error_type", how="left")
+    pivot = ret.pivot_table(index=["error_type", "error_split"], columns="realization",
                             values=["n_kept", "retention"]).reset_index()
     pivot.columns = ["_".join(c for c in col if c) for col in pivot.columns]
+    pivot["n_kept_total"] = pivot[[c for c in pivot.columns if c.startswith("n_kept_")]].sum(axis=1)
+    pivot = meta.merge(pivot, on="error_type", how="right")
+    lead = ["error_type", "group_vi", "name_vi", "family", "how_vi", "example", "severity", "severity_alt", "threshold",
+            "l0_tolerance", "error_split", "n_kept_total"]
+    pivot = pivot[lead + [c for c in pivot.columns if c not in lead]]
     save_table(ret, "E1_T2_long")
     save_table(pivot, "E1_T2")
     return pivot

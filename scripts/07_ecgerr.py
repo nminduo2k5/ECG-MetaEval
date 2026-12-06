@@ -8,7 +8,8 @@
     python scripts/07_ecgerr.py e8               # bộ E8 (tham chiếu Đức / Anh cùng nội dung)
     python scripts/07_ecgerr.py e1-sheet         # 5.9: bảng kiểm tra thủ công cho sinh viên y (ẩn nhãn)
     python scripts/07_ecgerr.py eval-sets        # splits/eval5000.csv (E5, E6) + splits/dev_tuning.csv (chỉnh ECGJudge)
-    python scripts/07_ecgerr.py report [--tag]   # số bộ ba theo loại lỗi x cách hiện thực hóa, cảnh báo < 500
+    python scripts/07_ecgerr.py report [--tag]   # số bộ ba theo loại lỗi x cách hiện thực hóa; cảnh báo từng ô
+    #                                              loại lỗi x split x cách hiện thực hóa < 500
 """
 from __future__ import annotations
 
@@ -57,10 +58,14 @@ def _report(tag: str) -> None:
         tab["total"] = tab.sum(axis=1)
         tab["n_ecg"] = t.groupby("error_type")["ecg_id"].nunique()
         show(tab.reset_index())
-        short = tab[tab["total"] < cfg["min_per_error_type"]]
+        # ECGE-04: check each error type x split x realization cell (where D_p is computed), not the pooled total
+        cells = B.cell_counts(t)
+        short = cells[cells["below"]]
         if len(short) and not tag:
-            print(f"\n[cảnh báo] loại lỗi < {cfg['min_per_error_type']} bộ ba: {short.index.tolist()} -> tăng "
-                  "max_variants_per_ecg_per_type / thêm mã đích, ghi số ECG gốc thật của loại đó (mục 5.8).")
+            print(f"\n[cảnh báo] {len(short)} ô (loại lỗi x split x cách hiện thực hóa) < {int(short['min_n'].iloc[0])} "
+                  "bộ ba -> tăng max_variants_per_ecg_per_type / thêm mã đích, ghi số ECG gốc thật của loại đó (mục 5.8):")
+            show(short.pivot_table(index=["error_type", "split"], columns="realization", values="n",
+                                   fill_value=0).reset_index(), n=80)
         missing = sorted(set(all_error_types()) - set(t["error_type"]))
         if missing:
             print(f"[cảnh báo] loại lỗi không có bộ ba nào: {missing}")

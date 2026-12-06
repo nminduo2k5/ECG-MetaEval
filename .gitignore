@@ -32,3 +32,11 @@ Thumbs.db
 
 # Tài liệu tham khảo có bản quyền (PDF tải tay): không commit
 /refs/
+
+# Provenance của phiên GPU (src/ecgmeta/runtime.py): đồng bộ về nhà bằng sync_home, không commit
+outputs/servers/
+outputs/sessions/
+outputs/runs/
+outputs/bench/
+outputs/quarantine/
+outputs/sync_reports/

@@ -135,6 +135,72 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - Các luồng nền (kiểm chứng GEM / ECG-R1, runbook Colab/Kaggle, ba nhóm rà đề cương còn lại) dừng phản hồi API từ 13:32, chưa có kết quả.
   - `pytest`: 129 qua, 1 bỏ qua.
 
+- **Sửa theo lượt rà đề cương và dựng hạ tầng GPU (tối 06/12)**: lượt rà toàn bộ đề cương ra các mục ECGE, HYPO, METR, DATA, CRIT. Chia bốn gói làm song song (A1 kiểm định giả thuyết, A2 các thí nghiệm khác, A3 ECGErr / judge / đóng băng, B hạ tầng Colab / Kaggle), mỗi gói có một lượt review riêng, rồi ráp lại. Chỉ chạy kiểm thử trên dữ liệu tổng hợp; không chạy gì trên ECG held-out hay dữ liệu thật; không commit.
+
+  | Nhóm | Mục | Đã sửa |
+  |---|---|---|
+  | Kiểm định E2 | ECGE-03, HYPO-04, 05, 09 | Template là kết quả chính, phải đúng cả trên ngân hàng câu (`E2_detection`). Họ 1 chỉ gồm FINAL_METRICS, mỗi loại lỗi một họ Holm, α một phía 0,025. "Đáng tin" xét từng loại lỗi với FAR cùng cách hiện thực hóa. |
+  | Kiểm định E6 | HYPO-01, 02, 03, 08, 13, METR-02, 03, DATA-10, 18 | H6, H7b chỉ trên ECG held-out ∩ loại lỗi held-out, biên 0,05, họ 2 theo ô nhóm lỗi × cách hiện thực hóa. H6 phải đạt với cả hai judge đơn. Thêm quy tắc tăng `eval_set.n` cho H7a (`12_analyze.py e6-precision`). |
+  | Giả thuyết | HYPO-06, 07, 10, 14, 16, METR-04, DATA-01 | Khóa đăng ký trước cho H1–H5, H9 trong `thresholds.yaml`. H5 đổi thứ hạng theo backbone (E9) và không vượt trội y khoa. H8 theo −τ thật, chỉ 17 metric cuối. |
+  | Bảng phụ, CI | ECGE-10, 11, 13, 14, HYPO-12, 17, 18, 19, DATA-04, 05, 11, 15, CRIT-03 | Tự ưu tiên, chiều lỗi, nhóm lỗi, C⁺ so với R, khoảng cách câu chữ; CI theo ECG cho τb, τ thật, E4, E8; Wilson và κ bịa ở E9; file phân xử; E7 theo siêu lớp; T2 đủ cột. |
+  | Nhãn, T3, hình | METR-08, 10, 11, DATA-02, 03 | Nhãn "bản tái tạo ..." theo từng metric; bảng T3 sinh từ `models.yaml`; F3–F5 theo TABLE 22, F1 vẽ tay; F2 vẽ phần template, đánh dấu ô mà ngân hàng câu cho kết luận khác. |
+  | ECGErr | ECGE-04, 06, 07, 08, 12 | Bỏ sót chỉ xóa mã MI / thiếu máu / tổn thương (quyết định 29). Đếm cỡ mẫu theo từng ô. Giới chỉ là metadata. QTc ghi là suy ra từ dung sai QT. |
+  | Judge, metric | METR-01, 05, 06, 12, 13, 15 | Prompt judge đơn dựng bằng code từ nguyên văn a1–a6. Ghi chú mức trần của Struct-Rule và F1-ECGBERT. HR thuộc agent 3. Không so giai đoạn nhồi máu. |
+  | Đóng băng | CRIT-02, ECGE-12, 16, DATA-17 | Guard khóa cả RULES.md và mã phân tích; gói OSF có mã phân tích; `04_freeze_rules.py` cảnh báo "Giá trị tạm:" và đòi đủ `eval5000`, `dev_tuning`, `e5_medgemma`; `13_self_check.py` kiểm "guideline-derived severity prior" và cách gọi bác sĩ. |
+  | Hạ tầng GPU (gói B) | METR-09, 14, DATA-08, 09, ECGE-05, METR-07 | Stage, preflight, đóng gói bundle, notebook, đồng bộ về nhà (`docs/COLAB_KAGGLE.md`). Lớp số học (dtype / nén / vLLM / họ GPU) nằm trong `config_hash`; runs.csv ghi GPU, dtype, tp, server. Pilot 20 ECG của bộ sinh. `--subset e9`, `--subset e5_medgemma`, `--shard`. Quy tắc họ mô hình xét cả GREEN, CRIMSON; ngoại lệ `FAM-EXC-GREEN`. |
+
+  - Ráp các gói (tích hợp):
+    - Kiểm khớp tên: `11_run_metric.py --subset e9` và `gpu_queue_B.sh` ghi vào `outputs/raw/<rubric>/<backbone>/run0`, đúng chỗ `e9.py` / `e5.py` đọc; khóa `e5.medgemma_subset` dùng chung ở `11_run_metric.py`, `e5.py`, `gpu_queue_B.sh`; đường dẫn guard khóa nằm trọn trong gói OSF. Có test (`tests/test_integration_contracts.py`).
+    - Rủi ro đã chặn: bảng điểm chỉ đọc cấu hình mới nhất của một thư mục. Nếu phần E9 của một backbone chấm bằng mã khác phần E5 (hoặc chấm bù cặp E7 sau khi sửa mã), phần cũ bị ẩn mà không báo. Nay `load_scores` in cảnh báo kèm số dòng bị ẩn. Hàng đợi B chấm E9 ngay sau E5 trong cùng phiên.
+    - Thêm khóa `h5_medical_nonsuperiority_margin: 0.02` (chờ thầy) vào `thresholds.yaml`; không đổi giá trị đã duyệt nào.
+    - `12_analyze.py mixed` truyền cột `field` cho E4 (PR khác QRS khi tính |Δ|/dung sai).
+    - `13_self_check.py`: kiểm nhãn theo `RECONSTRUCTION_LABEL` (cả cột `rubric` của E5 / E9); F1 vẽ tay.
+    - README dùng tên "guideline-derived severity prior".
+    - RULES.md: viết lại mục 9 theo đề cương 7.3; thêm quyết định 29–34; mục 1 có kế hoạch dự phòng TABLE 24 và kiểm cỡ mẫu theo ô; mục 16 có 5 dòng (mốc cố định lùi, E5 rút gọn, ngân hàng câu = template tại vị trí lỗi, F1-ECGBERT, hình).
+  - Ghi chú từng gói:
+    - A1: E2 chạy họ 1 riêng cho từng cách hiện thực hóa; E6 kiểm H6 / H7b trên loại lỗi held-out; `results.py` kết luận H1–H4, H6, H7, H9 theo đề cương. Review: H2 trả "chưa đủ dữ liệu" khi chọn cận dưới CI mà E3 chưa có CI; thêm `h3_highest_rule`.
+    - A2: E5 rút gọn (so backbone trên bộ ba chung, δ từ `dev_tuning` cho mọi backbone), E9 xếp hạng theo rubric × backbone. Review: đổi thứ hạng chỉ so trên ECG cả hai backbone đều chấm đủ.
+    - A3: bỏ sót theo nhóm mã, đếm theo ô, prompt judge đơn, kiểm wording. Đổi prompt nên hash của ba judge đơn đổi.
+    - B: chạy theo stage trên một lớp số học; phiên không đạt kiểm tra bị cách ly khi đồng bộ về nhà.
+  - `pytest`: 326 qua, 1 bỏ qua (thêm 10 test hợp đồng giữa các gói trong tests/test_integration_contracts.py).
+  - `04_freeze_rules.py` (chỉ kiểm tra, không `--commit`): còn CHẶN vì các dòng "chờ thầy" và vì thiếu `splits/eval5000.csv`, `dev_tuning.csv`, `e5_medgemma.csv`.
+- **Còn phải làm trước tag `rules-frozen`** (ngoài các câu hỏi cho thầy):
+  - Chạy lại `python scripts/07_ecgerr.py pilot` (luật bỏ sót đổi), đếm chiều negation / certainty và ghi vào RULES.md quyết định 1, rồi `07_ecgerr.py eval-sets` và `11_run_metric.py --write-medgemma-subset`.
+  - Chạy lại vòng chỉnh trên dev cho ba judge đơn (prompt mới) trước `judge-frozen`; sau pilot ECGJudge chạy `12_analyze.py e6-precision` và ghi kết quả vào đây.
+  - Lấy văn bản IEC 60601-2-25 và Kligfield 2018; viết rubric mức nghiêm trọng có trích trang AHA (quyết định trong RULES.md mục 6).
+  - Chưa làm: DATA-07 (tham chiếu thứ ba là báo cáo gốc PTB-XL), DATA-12 (MIMIC chỉ đòi QRS, HR), DATA-13 (ghi ngày gửi thư xin trọng số F1-ECGBERT), DATA-16 (người gán nhãn thứ hai của E9), CRIT-01 (nhật ký tìm tài liệu), HYPO-11 phần E2 (δ của mọi metric trên cùng cơ sở).
+- **Câu hỏi chờ thầy** (chi tiết ở RULES.md, mỗi câu có chữ "chờ thầy" nên tag bị chặn đến khi trả lời):
+  1. Bảng 13: chốt ba ô dev/held-out đề cương để ngỏ (bỏ sót → dev, mức chắc chắn → held-out, sai nhịp tim → dev).
+  2. Duyệt thứ tự mức nghiêm trọng thay thế cho phân tích độ nhạy E3 (cột severity_alt, đề xuất của code).
+  3. Ngưỡng theo văn bản AHA (RULES mục 4, điểm 1–5 và 7): QTc phụ ≥ hay >; nguồn 500 ms; Bazett; QRS 120 hay 110 ms; trục có tính đầu mút không; nguồn của PR 200 ms và nhịp tim 60/100.
+  4. Quyết định 24: E7/E9 chỉ lấy ECG fold 10 của bệnh nhân mà ba mô hình sinh báo cáo chưa thấy.
+  5. Quyết định 25: ba luật số đo theo văn bản AHA (không đổi QRS khi có LAFB/LPFB, bỏ người ≤ 16 tuổi, không rõ giới thì để trống cờ QTc theo giới).
+  6. Quyết định 26: ECG-R1 chấm phần sau </think> hay toàn bộ đầu ra như tác giả.
+  7. Quyết định 27: cách vẽ ảnh đầu vào của từng mô hình sinh, và giữ thứ tự chuyển đạo PTB-XL gốc cho ECG-R1.
+  8. Cỡ mẫu: avb_grade (≈182 cặp, ≈85 trên held-out) và bbb_swap (268 ECG) dưới 500 bộ ba mỗi ô; chấp nhận và báo CI rộng, mở pool sang fold 1–8, hay gộp avb_grade với loại khác?
+  9. Mốc cố định quy tắc lùi từ 04/12 sang ngày gắn tag: chọn ngày mới.
+  10. E5 rút gọn (backbone chính 3 lần, backbone khác 1 lần, MedGemma 2.000 bộ ba) là dùng bước 2 của TABLE 24 trước bước 1: thầy có đồng ý không?
+  11. Họ 1: mỗi loại lỗi một họ Holm hay một họ cho mọi ô; giữ B = 1.000 hay dùng nhiều vòng hơn / p xấp xỉ chuẩn?
+  12. H6: đạt = hiệu ≥ 0,05 và p Holm < 0,05 cho hiệu > 0, hay p Holm < 0,05 với H0: hiệu ≤ 0,05?
+  13. Họ 2: "nhóm lỗi" là cột Nhóm của Bảng 13 hay dev/held-out; H6 đòi mọi ô (≈128–256 bộ ba mỗi ô) hay xét hiệu gộp; chỉ ô template + ngân hàng câu hay cả LLM?
+  14. H7a: mức trần khi phải tăng eval_set.n vì CI 90% dự kiến rộng hơn ±0,02.
+  15. H7b: phải đạt riêng ở ngân hàng câu và ở LLM, hay chỉ cần phần gộp hai phần đạt?
+  16. H1: định nghĩa "gần 0,5" (CI chứa 0,5 hoặc |D_p − 0,5| ≤ 0,05); "lỗi đổi bệnh" có gồm omission và fabrication không?
+  17. H2: quyết theo ước lượng điểm τb hay cận dưới CI 95%?
+  18. H3: danh sách "LLM-judge cỡ 8B" và cách hiểu "FAR cao nhất" (trung bình theo họ hay từng metric)?
+  19. H4: duyệt ba ngưỡng 0,10 / 0,05 / 0,10 cho ba vế.
+  20. H5: duyệt cách đọc ba vế và biên không vượt trội 0,02; dùng cận trên CI hai phía hay một phía; một lần đổi thứ hạng có cần biên tối thiểu hay bootstrap không?
+  21. Qwen3-30B-A3B (MoE, ~3,3B tham số kích hoạt) có được coi là cùng cỡ với MedGemma 27B và lớn hơn 8B/14B, hay đổi sang mô hình dày ~32B 4-bit?
+  22. δ của FAR: có tính lại δ của mọi metric trên dev_tuning để FAR của ECGJudge và các metric khác cùng cơ sở không?
+  23. Chiều lỗi: giữ tỷ lệ negation absent→present và certainty lên/xuống như hiện có, hay cân bằng hai chiều?
+  24. Bộ B đã học trên ECG nguồn của 70 câu ngân hàng: huấn luyện lại B không có các ECG đó, lấy ngân hàng từ ECG B không dùng, hay giữ và báo F1 của B trên câu ngân hàng?
+  25. Agent 5 không so giai đoạn nhồi máu: giữ như vậy hay thêm trường giai đoạn và xếp lệch giai đoạn vào một loại lỗi có sẵn?
+  26. Bỏ sót: khi thiếu ECG có được xóa mã ngoài nhóm thiếu máu/nhồi máu không, và nếu có thì mức nghiêm trọng là gì?
+  27. Struct-Rule dùng chung regex số đo và luật mâu thuẫn với bộ A: viết bộ trích số đo độc lập, hay ghi kết quả trên 5 loại đó là mức trần và báo thêm H7a/H7b không có 5 loại này?
+  28. E9: sai_muc có cần mức nghiêm trọng riêng theo họ mã không, và sai_vung ở mã không phải MI tính mức nào?
+  29. Quy tắc họ mô hình có áp cho GREEN (nền Llama 2, cùng họ Llama-3.1 viết lại) không: đổi mô hình viết lại chính, hay giữ ngoại lệ FAM-EXC-GREEN và loại GREEN trên phần LLM khỏi kết luận?
+  30. Ngân hàng câu dùng câu template tại vị trí lỗi ở avb_grade, negation, 4 loại số đo: thêm câu thật đã kiểm tay, hay cho phần LLM thay vai kiểm tra lại cho các loại này?
+
 ## 04/12/2026
 
 - **Đã làm**:

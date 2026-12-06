@@ -10,7 +10,13 @@
 
 Agents 2-6 depend only on agent 1's output, so the five ablations (minus agent k) are recomputed from
 the same run without new GPU calls. Every pair costs exactly 6 LLM calls (+ JSON retries).
-JSON failure: retry once; if it fails again the agent contributes "no error" (rate recorded)."""
+JSON failure: retry once; if it fails again the agent contributes "no error" (rate recorded).
+
+Recorded choices (RULES.md §14.7):
+- Heart rate is compared by Python after agent 3 (type "hr", agent "a3"); agent 2 compares the rhythm only.
+  In the ablation, hr errors therefore belong to agent 3, not agent 2 (METR-12).
+- Agent 5 does not compare the stage of an infarction (acute / recent / old / age undetermined): the
+  extraction schema has no stage field (METR-13; open question for the advisor)."""
 from __future__ import annotations
 
 import json

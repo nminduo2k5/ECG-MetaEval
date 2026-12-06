@@ -5,10 +5,17 @@ Training data: folds 1-8 only (never folds 9-10):
   (ii)  12SL statements of PTB-XL+ (plan 2.3, line 172), one statement and the whole interpretation of an
         ECG, with labels from the SNOMED bridge 12SL -> SCP (data/snomed_bridge.py), never from checker A.
         Statements the bridge cannot label (ties, unmapped acronyms) are left out.
-  (iii) template sentences and bank sentences generated from fold 1-8 structured records. For B the
-        samples are single findings / comma blocks with KNOWN labels from the generator (never from
-        checker A), so B stays independent of A.
+  (iii) template sentences generated from fold 1-8 structured records, with labels KNOWN to the generator
+        (no bank sentences: _generated_samples renders template text only). The samples are single findings /
+        comma blocks labelled by the generator (never by checker A), so B stays independent of A. The bank
+        sentences are not in the training data, but their source ECGs (fold <= 8) and many 12SL statements are
+        (METR-06, RULES.md §14).
 Threshold per label chosen on a held-back slice of fold 8. F1 reported on fold 9 (outside the pool).
+
+F1-ECGBERT (bản tái tạo, METR-15): ONE encoder with ONE multi-label head over the union of the 4 label groups
+(not four separate classifiers as in the original paper; RULES.md §16), trained on (i) plus template-rendered
+reports of fold 1-8 records. Because it learned the template wording, read it as a ceiling on the template part
+(metrics/struct_rule.py note).
 """
 from __future__ import annotations
 
@@ -187,7 +194,8 @@ def train_all(records_by_id: dict[int, dict], epochs: int = 4, seed: int = 0) ->
     info_b = _train([t for t, _ in tr], [l for _, l in tr], codes, PATHS.checkpoints_dir / "extractor_b",
                     [t for t, _ in va], [l for _, l in va], epochs=epochs, seed=seed)
     info_b["n_by_source"] = {"ptbxl_reports": len(rep), "12sl_snomed": len(sl), "generated": len(gen)}
-    # ---- F1-ECGBERT reproduction (4 heads, report level, positive codes only)
+    # ---- F1-ECGBERT reproduction (one encoder, one multi-label head over the union of 4 label groups; report
+    # level, positive codes only)
     def reports_from_records(recs):
         out = []
         for r in recs:

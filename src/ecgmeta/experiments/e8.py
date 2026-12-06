@@ -1,6 +1,7 @@
 """E8 — reference language (RQ3). The same English candidate scored against (a) the English reference
 and (b) the German reference with the same content. Difference (b) - (a) with bootstrap CI by ECG;
-D_p with the German reference; German-English as a meaning-preserving control for FAR (drop >= δ).
+D_p with each reference, each with its 95% CI by ECG and tie rate; German-English as a meaning-preserving
+control for FAR (drop >= δ).
 BERTScore: xlm-roberta-large on the German side (metric bertscore_xlmr)."""
 from __future__ import annotations
 
@@ -33,7 +34,8 @@ def run(metrics: list[str] | None = None) -> dict:
         fa = ((w["Cpos_en"] - w["Cpos_de"]) >= delta).astype(float) if delta == delta and delta > 0 else (w["Cpos_en"] > w["Cpos_de"]).astype(float)
         far = ratio_bootstrap(w["ecg_id"].to_numpy(), fa.to_numpy())
         rows.append({"metric": display(m), "mean_diff_de_minus_en": r["point"], "lo": r["lo"], "hi": r["hi"],
-                     "dp_ref_en": dp_en["dp"], "dp_ref_de": dp_de["dp"], "dp_de_lo": dp_de["lo"], "dp_de_hi": dp_de["hi"],
+                     "dp_ref_en": dp_en["dp"], "dp_en_lo": dp_en["lo"], "dp_en_hi": dp_en["hi"], "dp_en_ties": dp_en["ties"],
+                     "dp_ref_de": dp_de["dp"], "dp_de_lo": dp_de["lo"], "dp_de_hi": dp_de["hi"], "dp_de_ties": dp_de["ties"],
                      "far_de_en": far["point"], "far_lo": far["lo"], "far_hi": far["hi"], "delta": delta, "n": len(w)})
     out = {"E8": pd.DataFrame(rows)}
     save_table(out["E8"], "E8")

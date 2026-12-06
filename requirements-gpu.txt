@@ -1,0 +1,36 @@
+# Môi trường chính của phiên GPU trên Colab / Kaggle (scripts/bootstrap_env.sh; venv uv, Python 3.13).
+# Ghim theo kế hoạch hạ tầng: vLLM 0.32.0 kéo torch 2.13.0+cu130, transformers >=5.16.1,<5.20, flashinfer 0.7.0.post1
+# (cần driver >= 580: Colab 580.82, Kaggle 580.178). Phiên bản vLLM nằm trong lớp số học (src/ecgmeta/runtime.py):
+# đổi phiên bản giữa chừng = chạy lại cả biến thể. Bản dự phòng duy nhất: 0.33.0 (ECGMETA_VLLM_FALLBACK). Không dùng 0.34.
+# Sau phiên smoke đầu tiên: đem outputs/sessions/<phiên>.freeze.txt về nhà, commit thành env/lock-gpu.txt (một lock
+# chung cho Colab và Kaggle); bootstrap_env.sh dùng nó làm ràng buộc (-c).
+# Không có torchaudio (bootstrap gỡ nó: lệch CUDA với torch của vLLM).
+# MedGemma 27B (bitsandbytes, ra khỏi lõi vLLM từ 0.28) cần vllm-bnb-plugin==0.0.3: bootstrap chỉ cài nó cho stage
+# smoke / e5 / e9_backbones. CRIMSON: requirements-crimson.txt (venv riêng). GREEN, RaTEScore: venv riêng trong
+# bootstrap_env.sh (env/lock-green.txt, env/lock-ratescore.txt sau smoke).
+vllm==0.32.0
+torch==2.13.0
+transformers>=5.16.1,<5.20
+huggingface_hub
+openai
+jinja2
+pandas
+numpy
+scipy
+scikit-learn
+statsmodels
+pyarrow
+pyyaml
+tqdm
+wfdb
+sacrebleu==2.6.0
+rouge-score==0.1.2
+nltk
+pycocoevalcap
+bert-score
+datasets
+accelerate
+krippendorff
+langdetect
+packaging
+pytest

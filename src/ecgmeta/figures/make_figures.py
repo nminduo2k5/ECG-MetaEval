@@ -1,23 +1,28 @@
-"""Figures F1-F6 (static, for the paper) from outputs/tables/*.csv.
+"""Figures F2-F6 and supplementary S1, S3, S4 (static, for the paper) from outputs/tables/*.csv.
 
 Palette: the validated reference palette (dataviz skill, light mode). Categorical slots in fixed order
 blue, orange, aqua, yellow; at most 3 colour series on any all-pairs form (dot plots), 4 only with a
 second encoding (marker shape). Diverging blue <-> red with a grey midpoint at D_p = 0.5 (chance).
 Thin marks, hairline solid grid, legend for >= 2 series, every number also in the CSV table next to it.
 
-F1  ECGErr retention by error type x realization (E1)
+Figure list of đề cương TABLE 22:
+F1  pipeline overview and ECGJudge architecture: a diagram drawn by hand (not generated here)
 F2  heatmap D_p, error type x metric (E2); hatched cell = CI lower bound <= 0.5
-F3  threshold gap D_p(L2) - D_p(L1) per metric, PTB-XL and MIMIC panels (E4)
-F4  severity: Kendall tau-b per metric + monotonicity violation (E3)
-F5  ECGJudge vs baselines and ablations (E6) + rubric x backbone (E5)
+F3  detection rate of measurement errors by deviation, L0 / L1 / L2 as separate series, one panel per metric (E4)
+F4  mean score drop per severity level, one panel per metric, Kendall tau-b [95% CI] as annotation (E3)
+F5  ECGJudge vs baselines and ablations with calls per report (E6) + rubric x backbone (E5)
 F6  recitation win rate per metric x control, one panel per model (E7)
+Supplementary:
+S1  ECGErr retention by error type x realization (E1)
+S3  threshold gap D_p(L2) - D_p(L1) per metric, PTB-XL and MIMIC panels (E4)
+S4  severity: Kendall tau-b per metric + monotonicity violation (E3)
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-from ..config import PATHS
+from ..config import PATHS, thresholds
 from ..io_utils import read_table
 
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600"]
@@ -64,7 +69,20 @@ def _forest(ax, labels, point, lo, hi, color=SERIES[0], ref: float | None = None
     ax.grid(axis="y", visible=False)
 
 
-def f1_retention() -> None:
+def _base(metric: str) -> str:
+    return str(metric).split(" (", 1)[0].split("@")[0]
+
+
+def _grid(plt, n: int, ncols: int = 4, w: float = 2.6, h: float = 2.1):
+    ncols = max(1, min(ncols, n))
+    nrows = int(np.ceil(n / ncols))
+    fig, axes = plt.subplots(nrows, ncols, figsize=(w * ncols, h * nrows + 0.8), squeeze=False)
+    for ax in axes.flat[n:]:
+        ax.set_visible(False)
+    return fig, axes
+
+
+def s1_retention() -> None:
     t = _read("E1_T2_long")
     if t is None:
         return
@@ -81,10 +99,10 @@ def f1_retention() -> None:
     ax.set_yticklabels(types)
     ax.set_xlim(0, 1.02)
     ax.set_xlabel("Tỷ lệ giữ lại sau bộ kiểm tra A")
-    ax.set_title("F1. ECGErr: tỷ lệ giữ lại theo loại lỗi × cách hiện thực hóa", loc="left")
+    ax.set_title("S1. ECGErr: tỷ lệ giữ lại theo loại lỗi × cách hiện thực hóa", loc="left")
     ax.grid(axis="y", visible=False)
     ax.legend(loc="lower left", ncol=len(reals) + 1, bbox_to_anchor=(0, -0.28))
-    _save(fig, "F1_retention")
+    _save(fig, "S1_retention")
     plt.close(fig)
 
 
@@ -95,9 +113,15 @@ def f2_heatmap(split: str = "heldout") -> None:
     plt = _plt()
     from matplotlib.colors import LinearSegmentedColormap
 
-    t = t[t["realization"] == "all"]
+    # main result = template, checked on the bank part (đề cương L327-329); 'all' only when no template rows
+    main = "template" if (t["realization"] == "template").any() else "all"
+    tb = t[t["realization"] == "bank"]
+    t = t[t["realization"] == main]
     mat = t.pivot(index="error_type", columns="metric", values="dp")
     low = t.pivot(index="error_type", columns="metric", values="lo_le_0.5").reindex_like(mat)
+    # dagger: the bank part reaches the other detection conclusion (lower CI bound <= 0.5 or not)
+    bank_low = (tb.pivot(index="error_type", columns="metric", values="lo_le_0.5").reindex_like(mat)
+                if main == "template" and len(tb) else None)
     cmap = LinearSegmentedColormap.from_list("div", DIV_NEG + [DIV_MID] + DIV_POS)
     fig, ax = plt.subplots(figsize=(0.55 * mat.shape[1] + 2.5, 0.38 * mat.shape[0] + 1.6))
     im = ax.imshow(mat.to_numpy(float), cmap=cmap, vmin=0.0, vmax=1.0, aspect="auto")
@@ -109,7 +133,9 @@ def f2_heatmap(split: str = "heldout") -> None:
             if bool(low.iat[i, j]):
                 ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, hatch="////", edgecolor="#9c9c9c", lw=0))
             dark = v > 0.85 or v < 0.15
-            ax.text(j, i, f"{v:.2f}", ha="center", va="center", fontsize=7, color="white" if dark else INK)
+            bl = bank_low.iat[i, j] if bank_low is not None else None
+            mark = "†" if bl is not None and not pd.isna(bl) and bool(bl) != bool(low.iat[i, j]) else ""
+            ax.text(j, i, f"{v:.2f}{mark}", ha="center", va="center", fontsize=7, color="white" if dark else INK)
     ax.set_xticks(range(mat.shape[1]))
     ax.set_xticklabels(mat.columns, rotation=60, ha="right")
     ax.set_yticks(range(mat.shape[0]))
@@ -118,12 +144,58 @@ def f2_heatmap(split: str = "heldout") -> None:
     cb = fig.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
     cb.set_label("D_p (0,5 = ngẫu nhiên)")
     cb.outline.set_visible(False)
-    ax.set_title("F2. D_p theo loại lỗi × metric (ECG held-out); ô gạch chéo: cận dưới CI ≤ 0,5", loc="left")
+    part = "phần template" if main == "template" else "gộp 3 cách hiện thực hóa"
+    note = "; †: ngân hàng câu cho kết luận khác" if bank_low is not None else ""
+    ax.set_title(f"F2. D_p theo loại lỗi × metric, {part} (ECG held-out); ô gạch chéo: cận dưới CI ≤ 0,5{note}",
+                 loc="left")
     _save(fig, "F2_heatmap")
     plt.close(fig)
 
 
-def f3_threshold_gap() -> None:
+LEVELS = ["L0", "L1", "L2"]
+
+
+def detection_by_tolerance(bd: pd.DataFrame) -> pd.DataFrame:
+    """E4 by-delta rows -> metric, level, x = |Δ| / L0 tolerance of the field, detection (n-weighted over fields)."""
+    tol = thresholds()["tolerances"]
+    d = bd.dropna(subset=["detection", "abs_delta"]).copy()
+    d = d[d["n"] > 0]
+    d["x"] = (d["abs_delta"] / d["field"].map(tol).astype(float)).round(2)
+    d["wd"] = d["detection"] * d["n"]
+    g = d.groupby(["metric", "level", "x"], as_index=False)[["wd", "n"]].sum()
+    g["detection"] = g["wd"] / g["n"]
+    return g.drop(columns="wd")
+
+
+def f3_detection_by_delta() -> None:
+    bd = _read("E4_ecgerr_by_delta")
+    if bd is None:
+        return
+    plt = _plt()
+    g = detection_by_tolerance(bd)
+    metrics = sorted(g["metric"].unique())
+    fig, axes = _grid(plt, len(metrics))
+    for ax, m in zip(axes.flat, metrics):
+        for i, lev in enumerate(LEVELS):
+            s = g[(g["metric"] == m) & (g["level"] == lev)].sort_values("x")
+            if len(s):
+                ax.plot(s["x"], s["detection"], marker=MARKERS[i], color=SERIES[i], ms=4, lw=1.2, mec="white",
+                        mew=0.6, label=lev)
+        ax.axhline(0.5, color=AXIS, lw=1.0)
+        ax.axvline(1.0, color=INK2, lw=0.8, ls=":")
+        ax.set_ylim(0, 1.02)
+        ax.set_title(m, loc="left", fontsize=8)
+        ax.set_xlabel("|Δ| / dung sai L0", fontsize=7)
+    axes.flat[0].set_ylabel("Tỷ lệ phát hiện")
+    axes.flat[0].legend(loc="lower right", fontsize=7)
+    fig.suptitle("F3. Tỷ lệ phát hiện lỗi số đo theo độ lệch, tách L0 / L1 / L2 (E4, PTB-XL held-out)",
+                 x=0.02, ha="left", fontweight="bold", color=INK)
+    fig.tight_layout()
+    _save(fig, "F3_detection_by_delta")
+    plt.close(fig)
+
+
+def s3_threshold_gap() -> None:
     a, b = _read("E4_ecgerr_gap"), _read("E4_mimic_gap")
     if a is None:
         return
@@ -138,19 +210,59 @@ def f3_threshold_gap() -> None:
         _forest(ax, order, d["gap"], d["lo"], d["hi"], ref=0.0)
         ax.set_title(name, loc="left")
         ax.set_xlabel("D_p(L2) − D_p(L1), cùng Δ")
-    fig.suptitle("F3. Chênh lệch ngưỡng của lỗi số đo (E4)", x=0.02, ha="left", fontweight="bold", color=INK)
+    fig.suptitle("S3. Chênh lệch ngưỡng của lỗi số đo (E4)", x=0.02, ha="left", fontweight="bold", color=INK)
     fig.tight_layout()
-    _save(fig, "F3_threshold_gap")
+    _save(fig, "S3_threshold_gap")
     plt.close(fig)
 
 
-def f4_severity(split: str = "heldout") -> None:
+SEVERITIES = ["minor", "significant", "critical"]
+
+
+def f4_drop_by_severity(split: str = "heldout") -> None:
+    drops, tau = _read(f"E3_drops_{split}"), _read(f"E3_tau_{split}")
+    if drops is None:
+        return
+    plt = _plt()
+    if "realization" in drops.columns and tau is not None and "realization" in tau.columns:
+        tau = tau[tau["realization"] == "all"]
+    agg = (drops.groupby(["metric", "severity"])["drop"].agg(["mean", "std", "count"]).reset_index())
+    agg["se"] = agg["std"] / np.sqrt(agg["count"].clip(lower=1))
+    metrics = sorted(agg["metric"].unique())
+    fig, axes = _grid(plt, len(metrics))
+    tt = tau.set_index("metric") if tau is not None else None
+    for ax, m in zip(axes.flat, metrics):
+        s = agg[agg["metric"] == m].set_index("severity").reindex(SEVERITIES)
+        x = np.arange(len(SEVERITIES))
+        ax.errorbar(x, s["mean"], yerr=1.96 * s["se"], fmt="o", color=SERIES[0], ms=5, mec="white", mew=0.8,
+                    elinewidth=1.2, capsize=0)
+        ax.plot(x, s["mean"], color=SERIES[0], lw=1.0)
+        ax.axhline(0, color=AXIS, lw=1.0)
+        ax.set_xticks(x)
+        ax.set_xticklabels(["nhẹ", "đáng kể", "nguy hiểm"], fontsize=7)
+        ax.grid(axis="x", visible=False)
+        ax.set_title(m, loc="left", fontsize=8)
+        if tt is not None and m in tt.index:
+            r = tt.loc[m]
+            ci = f" [{r['lo']:.2f}, {r['hi']:.2f}]" if "lo" in tt.columns and pd.notna(r.get("lo")) else ""
+            ax.text(0.02, 0.96, f"τb = {r['tau_b']:.2f}{ci}", transform=ax.transAxes, va="top", fontsize=7, color=INK2)
+    axes.flat[0].set_ylabel("Mức tụt điểm TB (C+ − C−)")
+    fig.suptitle("F4. Mức tụt điểm theo mức nghiêm trọng (E3, ECG held-out; thanh = CI 95% xấp xỉ)",
+                 x=0.02, ha="left", fontweight="bold", color=INK)
+    fig.tight_layout()
+    _save(fig, "F4_drop_by_severity")
+    plt.close(fig)
+
+
+def s4_severity(split: str = "heldout") -> None:
     tau, mono = _read(f"E3_tau_{split}"), _read(f"E3_monotonicity_{split}")
     if tau is None:
         return
     plt = _plt()
     n = 2 if mono is not None and len(mono) else 1
     fig, axes = plt.subplots(1, n, figsize=(4.2 * n, 0.3 * len(tau) + 1.5), squeeze=False)
+    if "realization" in tau.columns:
+        tau = tau[tau["realization"] == "all"]
     tau = tau.sort_values("tau_b")
     ax = axes[0][0]
     ax.barh(tau["metric"], tau["tau_b"], color=SERIES[0], height=0.6)
@@ -167,28 +279,34 @@ def f4_severity(split: str = "heldout") -> None:
         ax2.set_title("Vi phạm đơn điệu", loc="left")
         ax2.set_yticklabels([])
         ax2.grid(axis="y", visible=False)
-    fig.suptitle("F4. Độ nhạy với mức nghiêm trọng (E3)", x=0.02, ha="left", fontweight="bold", color=INK)
+    fig.suptitle("S4. Độ nhạy với mức nghiêm trọng (E3)", x=0.02, ha="left", fontweight="bold", color=INK)
     fig.tight_layout()
-    _save(fig, "F4_severity")
+    _save(fig, "S4_severity")
     plt.close(fig)
 
 
 def f5_judges() -> None:
-    t5, e5 = _read("E6_T5"), _read("E5_backbones")
+    t5, e5, cost = _read("E6_T5"), _read("E5_backbones"), _read("E6_cost")
     if t5 is None and e5 is None:
         return
+    calls = ({_base(m): c for m, c in zip(cost["metric"], cost["calls_per_report"])}
+             if cost is not None and "calls_per_report" in cost.columns else {})
     plt = _plt()
     n = int(t5 is not None) + int(e5 is not None and len(e5) > 0)
     fig, axes = plt.subplots(1, n, figsize=(4.6 * n, 4.2), squeeze=False)
     k = 0
     if t5 is not None:
         d = t5.sort_values("dp")
-        _forest(axes[0][k], d["metric"].tolist(), d["dp"], d["lo"], d["hi"], ref=0.5)
+        labels = [f"{m} ({calls[_base(m)]:.1f} lần gọi/báo cáo)" if pd.notna(calls.get(_base(m), np.nan)) else m
+                  for m in d["metric"]]
+        _forest(axes[0][k], labels, d["dp"], d["lo"], d["hi"], ref=0.5)
         axes[0][k].set_xlabel("D_p (5.000 bộ ba held-out)")
-        axes[0][k].set_title("ECGJudge, đối chứng, ablation (E6)", loc="left")
+        axes[0][k].set_title("ECGJudge, đối chứng, ablation (E6); số lần gọi từ E6_cost", loc="left")
         k += 1
     if e5 is not None and len(e5):
         d = e5[e5["run"] == 0]
+        if "basis" in d.columns:            # backbones compared on the triples every backbone scored
+            d = d[d["basis"] == "common"] if (d["basis"] == "common").any() else d[d["basis"] == "eval5000"]
         rubrics = sorted(d["rubric"].unique())
         bbs = list(dict.fromkeys(d["backbone"]))[:4]
         ax = axes[0][k]
@@ -202,7 +320,7 @@ def f5_judges() -> None:
         ax.set_yticklabels(rubrics)
         ax.grid(axis="y", visible=False)
         ax.set_xlabel("D_p")
-        ax.set_title("Rubric × backbone (E5)", loc="left")
+        ax.set_title("Rubric × backbone (E5, bộ ba chung)", loc="left")
         ax.legend(loc="lower left", bbox_to_anchor=(0, -0.32), ncol=2)
     fig.suptitle("F5. LLM-judge và ECGJudge", x=0.02, ha="left", fontweight="bold", color=INK)
     fig.tight_layout()
@@ -240,9 +358,11 @@ def f6_recitation() -> None:
 
 
 def make_all() -> dict[str, str]:
-    """Draw every figure whose tables exist. Returns {figure function: error} for the ones that failed."""
+    """Draw every figure whose tables exist (F1 is drawn by hand). Returns {figure function: error} for the ones
+    that failed."""
     failed: dict[str, str] = {}
-    for f in (f1_retention, f2_heatmap, f3_threshold_gap, f4_severity, f5_judges, f6_recitation):
+    for f in (f2_heatmap, f3_detection_by_delta, f4_drop_by_severity, f5_judges, f6_recitation,
+              s1_retention, s3_threshold_gap, s4_severity):
         try:
             f()
         except Exception as e:  # keep going; report which figure failed

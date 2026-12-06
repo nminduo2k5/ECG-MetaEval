@@ -9,8 +9,19 @@
 Notes (RULES.md): NORM missing in the candidate is not penalised on its own; a negative statement
 present on one side only ("No ST elevation") is not an error.
 
-Struct-Rule and SCP-label F1 share the SCP dictionary with the template part: on template triples
-read them as a ceiling; conclusions must hold on the real-sentence bank part.
+Ceiling caveats (RULES.md §14):
+- Struct-Rule, SCP-label F1 and F1-ECGBERT (bản tái tạo) share the SCP dictionary with the template part, and
+  extractor B and the F1-ECGBERT reproduction were trained on template-rendered sentences / reports
+  (extractor_b/train.py): on template triples read them as a ceiling; conclusions must hold on the
+  real-sentence bank part.
+- METR-05: the measurement side uses the same regex (ecgerr.measure_regex) and the same contradictions() as
+  checker A and the generator. On the four measurement types (interval, qtc, axis, hr) and on contradiction
+  Struct-Rule is therefore near its ceiling by construction in EVERY realization (template, bank and LLM),
+  not only on the template part. Whether to give it an independent measurement extractor or to report H7a/H7b
+  once more without these five types is an open question for the advisor (RULES.md §14).
+- METR-06: the bank sentences come from fold <= 8 ECGs, the same source as B's training data (original fold
+  1-8 reports and 12SL statements), although B never saw the bank sentences themselves; B may still have an
+  edge on the bank part (open question for the advisor, RULES.md §14).
 """
 from __future__ import annotations
 

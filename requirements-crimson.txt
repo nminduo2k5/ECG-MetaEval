@@ -5,9 +5,14 @@
 #   python -m venv /content/venv-crimson && /content/venv-crimson/bin/pip install -r requirements-crimson.txt
 #   /content/venv-crimson/bin/pip install -e . --no-deps
 #   CRIMSON_PY=/content/venv-crimson/bin/python bash scripts/gpu_queue_A.sh 7
-# Sau khi cài: pip freeze > env/requirements-crimson-lock.txt và commit file đó.
-vllm>=0.18.0
-transformers>=5.3.0
+# Ghim (phản biện hạ tầng 06/12): "vllm>=0.18" sẽ kéo bản mới nhất (0.34, bị cấm; torch mới không chạy với driver 580)
+# và config_hash của CRIMSON chứa phiên bản thư viện -> mỗi phiên cài khác ngày sẽ chấm lại từ đầu. Cùng bản với venv
+# chính (requirements-gpu.txt); vẫn thỏa pin của gói gốc (transformers>=5.3.0, vllm>=0.18.0).
+# Colab/Kaggle: scripts/bootstrap_env.sh tạo $WORK/venv-crimson khi stage là transfer_crimson.
+# Sau phiên smoke: đem outputs/sessions/<phiên>.freeze-crimson.txt về, commit thành env/lock-crimson.txt.
+vllm==0.32.0
+torch==2.13.0
+transformers>=5.16.1,<5.20
 huggingface_hub
 packaging
 pandas

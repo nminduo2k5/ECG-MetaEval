@@ -308,11 +308,35 @@ def finalize(tag: str = "", rewrite_dir: Path | None = None) -> dict[str, pd.Dat
     ret = retention_table(full)
     PATHS.tables_dir.mkdir(parents=True, exist_ok=True)
     ret.to_csv(PATHS.tables_dir / f"E1_retention{tag}.csv", index=False)
-    counts = kept.groupby("error_type").size()
-    short = counts[counts < cfg["min_per_error_type"]]
+    cells = cell_counts(kept)
+    short = cells[cells["below"]]
     if len(short):
-        print(f"[warn] error types below {cfg['min_per_error_type']} kept triples: {short.to_dict()}")
+        lim = int(short["min_n"].iloc[0])
+        print(f"[warn] {len(short)} cells (error type x split x realization) below {lim} kept triples: "
+              + ", ".join(f"{r.error_type}/{r.split}/{r.realization}={r.n}" for r in short.itertuples()))
     return {"kept": kept, "controls": controls, "multi": multi, "retention": ret}
+
+
+def cell_counts(kept: pd.DataFrame, min_n: int | None = None) -> pd.DataFrame:
+    """Kept triples per error type x ECG split x realization, zero cells included (ECGE-04).
+
+    D_p is computed per error type and realization on one ECG split, so the ~500-per-type target (proposal mục 5.8)
+    is checked per cell, not on the total pooled over splits and realizations. The minimum is
+    experiments.ecgerr.min_per_cell if set, else min_per_error_type."""
+    cfg = experiments()["ecgerr"]
+    if min_n is None:
+        min_n = int(cfg.get("min_per_cell") or cfg["min_per_error_type"])
+    types = sorted(kept["error_type"].dropna().unique()) if len(kept) else []
+    splits = sorted(set(kept["split"].dropna()) | {"dev", "heldout"}) if len(kept) else ["dev", "heldout"]
+    reals = list(dict.fromkeys(list(cfg["realizations"]) + (sorted(kept["realization"].dropna().unique()) if len(kept) else [])))
+    grid = pd.MultiIndex.from_product([types, splits, reals], names=["error_type", "split", "realization"])
+    n = (kept.groupby(["error_type", "split", "realization"]).size() if len(kept)
+         else pd.Series(dtype=int)).reindex(grid, fill_value=0)
+    out = n.rename("n").reset_index()
+    out["n"] = out["n"].astype(int)
+    out["min_n"] = min_n
+    out["below"] = out["n"] < min_n
+    return out
 
 
 def type_coverage(records: dict[int, dict]) -> pd.DataFrame:

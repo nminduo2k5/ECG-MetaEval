@@ -9,6 +9,7 @@ seeds:
   e1_sample: 20261210
   e9_sample: 20261211
   bank: 20261212
+  e5_medgemma: 20261213        # tập con 2.000 bộ ba của MedGemma trong E5 rút gọn (rút từ ID, không đọc điểm)
 
 pool:
   folds: [9, 10]
@@ -40,7 +41,7 @@ e8:
 
 ecgerr:
   target_total: 30000
-  min_per_error_type: 500
+  min_per_error_type: 500             # kiểm theo từng ô loại lỗi x split x cách hiện thực hóa (build.cell_counts; RULES.md mục 1)
   structured_pairs_per_type: 800      # x 3 cách hiện thực hóa ~ 31.200 bộ ba trước lọc
   max_variants_per_ecg_per_type: 3
   realizations: [template, bank, llm]
@@ -53,6 +54,13 @@ ecgerr:
     neutral_words: [a, an, the, is, are, there, present, noted, seen, evident]
     neutral_phrases: [age undetermined, of undetermined age, undetermined age, age indeterminate,
                       of indeterminate age, indeterminate age, age unknown, of unknown age, unknown age]
+
+e5:                          # E5 rút gọn (quyết định ngân sách 06/12/2026; RULES.md §16)
+  # backbone main: e5_repeats lần (configs/models.yaml; run0 = bước 6 luồng A); backbone khác: chỉ run0;
+  # MedGemma: chỉ tập con cố định dưới đây (+ dev_tuning để tính δ của FAR).
+  medgemma_backbone: medgemma27b_4bit
+  medgemma_subset: e5_medgemma.csv   # splits/<tệp>: python scripts/11_run_metric.py --write-medgemma-subset
+  medgemma_n: 2000                   # rút từ splits/eval5000.csv, phân tầng theo eval_set.stratify, seed e5_medgemma
 
 eval_set:                    # 5.000 bộ ba held-out cho E5 và E6 (cùng danh sách)
   n: 5000

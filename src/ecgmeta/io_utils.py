@@ -5,7 +5,9 @@ import csv
 import datetime as dt
 import hashlib
 import json
+import os
 import platform
+import re
 import subprocess
 from pathlib import Path
 from typing import Any, Iterable, Iterator
@@ -14,17 +16,39 @@ from .config import PATHS, REPO_ROOT
 
 
 def now_tag() -> str:
-    return dt.datetime.now().strftime("%Y%m%dT%H%M%S")
+    """UTC time stamp with a Z suffix: files written on Colab/Kaggle (UTC) and at home (UTC+7) sort together."""
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+_SESSION_SAFE = re.compile(r"[^A-Za-z0-9_.-]+")
+
+
+def session_id() -> str:
+    """The GPU session writing outputs (ECGMETA_SESSION, set by `python -m ecgmeta.runtime session-start`), or
+    'local' for runs at home and in tests."""
+    return _SESSION_SAFE.sub("-", os.environ.get("ECGMETA_SESSION", "").strip()) or "local"
+
+
+def detect_platform() -> str:
+    """kaggle | colab | local (where this process runs)."""
+    if os.environ.get("KAGGLE_KERNEL_RUN_TYPE") or Path("/kaggle/working").exists():
+        return "kaggle"
+    if os.environ.get("COLAB_RELEASE_TAG") or os.environ.get("COLAB_GPU") is not None:
+        return "colab"
+    return "local"
 
 
 def timestamped(path: Path | str, suffix: str = ".jsonl") -> Path:
-    """outputs/raw/bleu -> outputs/raw/bleu/20261209T101500.jsonl (never overwrites)."""
+    """outputs/raw/bleu -> outputs/raw/bleu/20261209T101500Z_<session>.jsonl (never overwrites). Every session
+    writes its own new files, so files copied between machines never collide and a resumed session never appends
+    to a file another machine also holds."""
     base = Path(path)
     base.mkdir(parents=True, exist_ok=True)
-    out = base / f"{now_tag()}{suffix}"
+    sess = session_id()
+    out = base / f"{now_tag()}_{sess}{suffix}"
     i = 1
     while out.exists():
-        out = base / f"{now_tag()}_{i}{suffix}"
+        out = base / f"{now_tag()}_{sess}_{i}{suffix}"
         i += 1
     return out
 
@@ -112,13 +136,16 @@ def read_table(name: str):
 
 
 def git_commit() -> str:
+    """HEAD sha, with '-dirty' when a TRACKED file differs from it (untracked files such as outputs, logs and
+    session state do not make a run dirty)."""
     try:
         out = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, timeout=10
         )
         sha = out.stdout.strip() or "nogit"
         dirty = subprocess.run(
-            ["git", "status", "--porcelain"], cwd=REPO_ROOT, capture_output=True, text=True, timeout=10
+            ["git", "status", "--porcelain", "--untracked-files=no"], cwd=REPO_ROOT, capture_output=True, text=True,
+            timeout=10
         ).stdout.strip()
         return sha + ("-dirty" if dirty else "")
     except Exception:
@@ -128,22 +155,43 @@ def git_commit() -> str:
 RUNS_COLUMNS = [
     "timestamp", "task", "model", "revision", "quantization", "vllm_version", "max_model_len",
     "concurrency", "seed", "temperature", "n_requests", "seconds", "git_commit", "output", "notes",
+    # provenance of the GPU runtime (src/ecgmeta/runtime.py); empty for CPU metrics
+    "gpu", "dtype", "tp", "numerics", "profile", "server_id", "session_id", "platform", "batch_size",
+    "max_num_seqs", "server_args",
 ]
 
 
+def runs_csv_path() -> Path:
+    """outputs/runs.csv at home; outputs/runs/<session>.csv inside a GPU session, so no file is shared (and
+    rewritten) by two machines. sync_home appends the session rows to outputs/runs.csv."""
+    sess = session_id()
+    if sess == "local":
+        return PATHS.runs_csv
+    return PATHS.runs_csv.parent / "runs" / f"{sess}.csv"
+
+
 def log_run(**fields: Any) -> None:
-    """Append one row to outputs/runs.csv (mục 11)."""
-    path = PATHS.runs_csv
+    """Append one row to the runs table (mục 11; proposal L507: model version, quantisation, vLLM version, batch
+    size). A file written with an older column list keeps its header; fields it lacks go to `notes`."""
+    path = runs_csv_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    row = {c: fields.get(c, "") for c in RUNS_COLUMNS}
-    row["timestamp"] = row["timestamp"] or dt.datetime.now().isoformat(timespec="seconds")
-    row["git_commit"] = row["git_commit"] or git_commit()
-    extra = {k: v for k, v in fields.items() if k not in RUNS_COLUMNS}
+    columns = RUNS_COLUMNS
+    if path.exists() and path.stat().st_size:
+        with open(path, newline="", encoding="utf-8") as fh:
+            header = next(csv.reader(fh), None)
+        if header:
+            columns = header
+    fields = {"session_id": session_id(), "platform": detect_platform(),
+              "profile": os.environ.get("ECGMETA_PROFILE", ""), **fields}
+    row = {c: fields.get(c, "") for c in columns}
+    row["timestamp"] = row.get("timestamp") or dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    row["git_commit"] = row.get("git_commit") or git_commit()
+    extra = {k: v for k, v in fields.items() if k not in columns and v not in ("", None)}
     if extra:
-        row["notes"] = (str(row["notes"]) + " " + json.dumps(extra, default=str)).strip()
-    new = not path.exists()
+        row["notes"] = (str(row.get("notes", "")) + " " + json.dumps(extra, default=str)).strip()
+    new = not path.exists() or not path.stat().st_size
     with open(path, "a", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=RUNS_COLUMNS)
+        w = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
         if new:
             w.writeheader()
         w.writerow(row)

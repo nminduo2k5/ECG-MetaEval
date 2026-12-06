@@ -13,6 +13,8 @@ def _codes_enum() -> list[str]:
 
 
 def extraction_schema() -> dict:
+    """Agent 1 output. A finding has no 'stage' field (acute / old infarction): stage is not compared
+    (METR-13, RULES.md §14.7)."""
     finding = {"type": "object", "properties": {
         "code": {"type": "string", "enum": _codes_enum()}, "statement": {"type": "string"},
         "location": {"type": "string"}, "certainty": CERT, "negated": {"type": "boolean"}},

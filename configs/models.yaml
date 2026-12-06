@@ -5,8 +5,35 @@
 # Mô hình bị khóa (gated) phải xin quyền trên HF bằng tài khoản dùng ở máy GPU: Llama 3.1 duyệt TAY (xin sớm),
 # MedGemma duyệt tự động sau khi đồng ý điều khoản.
 #
-# Quy tắc họ mô hình (đề cương): mô hình viết lại phải KHÁC HỌ với mọi backbone judge.
-#   judge: Qwen (8B, 14B, 30B) + Gemma (MedGemma 27B) -> viết lại: Llama; họ thứ ba: Mistral.
+# Quy tắc họ mô hình (đề cương L393): mô hình viết lại phải KHÁC HỌ với mọi LLM-judge, gồm cả GREEN và CRIMSON
+# (transfer_metrics có `family`). Backbone judge: Qwen (8B, 14B, 30B) + Gemma (MedGemma 27B); CRIMSON: Gemma;
+# GREEN: Llama (RadLlama2-7b, nền Llama 2) -> viết lại: Llama-3.1; họ thứ ba: Mistral.
+# Llama-3.1 trùng họ với GREEN: ngoại lệ ghi ở family_rule.exceptions, trỏ tới RULES.md (mã FAM-EXC-GREEN).
+# scripts/07b_rewrite.py (guard.check_family_separation) dừng khi trùng họ mà không có ngoại lệ đã ghi trong RULES.md.
+#
+# Lớp số học (src/ecgmeta/runtime.py): numerics = "<dtype>/<quant_scheme>/vllm<phiên bản>/<họ GPU>".
+# File này (đóng băng ở tag rules-frozen) quyết định lớp: dtype, quantization, tensor_parallel_size, họ GPU được phép,
+# phiên bản vLLM, họ GPU của E5 và các sai lệch đã đăng ký (khối runtime). Thông số vận hành (VRAM, max_num_seqs,
+# attention backend, biến môi trường) nằm ở env/gpu_profiles.yaml (không đóng băng, không đổi lớp số học).
+# dtype luôn ghi rõ: "auto" của vLLM lặng lẽ chạy float16 với AWQ/GPTQ và float32 với Gemma 3 trên T4.
+
+runtime:
+  vllm_version: "0.32.0"       # serve_vllm.sh từ chối bản khác (R11)
+  vllm_fallback: "0.33.0"      # chỉ khi đặt ECGMETA_VLLM_FALLBACK=0.33.0; ghi vào manifest, là lớp số học khác
+  e5_gpu_family: a100          # mọi judge (backbone E5, kể cả main/run0 dùng lại cho E5) chạy trên MỘT họ GPU (R8)
+  e5_gpu_family_alternatives: [h100]   # chuyển CẢ E5 sang họ khác: ECGMETA_E5_GPU_FAMILY=h100 (ghi lại), cần dòng §16
+  deviations:                  # dùng bằng ECGMETA_ALLOW_DEVIATION=<id>; id phải có dòng trong RULES.md §16 (R7)
+    D-fp16-main:               # judge chính fp16 trên Kaggle 2×T4: lớp số học riêng, không trộn với bf16/a100
+      model: judges.main
+      dtype: float16
+      tensor_parallel_size: 2
+      gpu_families: [t4]
+
+family_rule:
+  exceptions:                  # cặp (viết lại, LLM-judge) cùng họ được chấp nhận; rules_id phải có trong RULES.md
+    - rewriter: main
+      judge: transfer_metrics.green
+      rules_id: FAM-EXC-GREEN
 
 vllm_defaults:
   max_model_len: 8192
@@ -25,21 +52,29 @@ judges:
     revision: b968826d9c46dd6066d109eabc6255188de91218
     quantization: none
     dtype: bfloat16
+    tensor_parallel_size: 1
     extra_args: []
   q14b_8bit:
     family: qwen
     hf_id: Qwen/Qwen3-14B
     revision: 40c069824f4251a91eefaf281ebe4c544efd3e18
-    quantization: fp8        # 8-bit; nếu GPU không hỗ trợ fp8, dùng bản GPTQ-Int8
-    dtype: auto
+    # 8-bit = fp8 nén lúc nạp. T4 (sm75) không có fp8 -> chỉ chạy trên họ GPU của E5 (A100: fp8 W8A16 Marlin).
+    # Không lặng lẽ đổi sang bản GPTQ-Int8 (mô hình khác, chỉ có repo cộng đồng); đổi thì ghi RULES.md §16.
+    quantization: fp8
+    dtype: bfloat16
+    tensor_parallel_size: 1
     extra_args: ["--quantization", "fp8"]
   q14b_4bit:                # cùng mô hình ở mức nén khác — đo "ảnh hưởng mức nén" (E5)
     family: qwen
     hf_id: Qwen/Qwen3-14B-AWQ
     revision: 31c69efc29464b6bb0aee1398b5a7b50a99340c3
     quantization: awq
-    dtype: auto
-    extra_args: ["--quantization", "awq"]
+    dtype: bfloat16
+    tensor_parallel_size: 1
+    # Không truyền --quantization awq (ở các bản vLLM trước, cờ tường minh ép kernel AWQ cũ thay vì Marlin).
+    # vLLM tự nhận AWQ từ checkpoint; log 0.32.0 cho đúng checkpoint này: quantization=auto_awq,
+    # MarlinLinearKernel -> đúng lớp "awq-marlin".
+    extra_args: []
   q30b_4bit:
     family: qwen
     # Bản 4-bit CHÍNH THỨC của Qwen, cùng thế hệ Qwen3 (04/2025) với 8B / 14B: E5 so theo cỡ mô hình không lẫn
@@ -47,14 +82,19 @@ judges:
     hf_id: Qwen/Qwen3-30B-A3B-GPTQ-Int4
     revision: 9b534e4318b7ebc3c961a839f13eb18b1833f441
     quantization: gptq
-    dtype: auto
+    dtype: bfloat16
+    tensor_parallel_size: 1
     extra_args: []           # vLLM tự nhận GPTQ từ config và chọn kernel gptq_marlin
   medgemma27b_4bit:
     family: gemma
     hf_id: google/medgemma-27b-text-it            # nén 4-bit lúc nạp bằng bitsandbytes (không có bản 4-bit chính thức)
     revision: 5b667cf2ddcf064085bc90952edb35a0edbfb79c
     quantization: bitsandbytes
-    dtype: auto
+    dtype: bfloat16          # vLLM từ chối float16 với Gemma 3; float32 không vừa -> chỉ GPU có bf16
+    tensor_parallel_size: 1
+    # bitsandbytes ra khỏi lõi vLLM từ 0.28: cần vllm-bnb-plugin==0.0.3. Nếu plugin hỏng với 0.32.0 thì lùi về
+    # 0.27.1 cho RIÊNG backbone này (lớp số học riêng, ghi RULES.md §16).
+    vllm_versions: ["0.32.0", "0.27.1"]
     extra_args: ["--quantization", "bitsandbytes"]
 
 # Cấu hình E5: 4 backbone chính + cấu hình so mức nén
@@ -63,11 +103,14 @@ e5_compression_pair: [q14b_8bit, q14b_4bit]
 e5_medical_vs_general: [medgemma27b_4bit, q30b_4bit]   # cùng cỡ ~27-30B
 e5_repeats: 3
 
-rewriters:
+rewriters:                   # dựng dữ liệu: float16 trên mọi GPU (chạy được cả T4); họ GPU vẫn nằm trong lớp số học
   main:
-    family: llama
+    family: llama            # trùng họ GREEN: ngoại lệ FAM-EXC-GREEN (family_rule ở đầu file, RULES.md)
     hf_id: meta-llama/Llama-3.1-8B-Instruct      # gated: duyệt tay
     revision: 0e9e39f249a16976918f6564b8830bc894c89659
+    dtype: float16
+    tensor_parallel_size: auto   # = số GPU của profile (Kaggle 2×T4: 2; L4/A100: 1)
+    gpu_families: [t4, l4, a100]
     temperature: 0.7
     top_p: 0.95
     max_tokens: 512
@@ -75,6 +118,10 @@ rewriters:
     family: mistral
     hf_id: mistralai/Mistral-7B-Instruct-v0.3
     revision: c170c708c41dac9275d15a8fff4eca08d52bab71
+    dtype: float16
+    tensor_parallel_size: auto
+    gpu_families: [t4, l4, a100]
+    tokenizer_mode: mistral  # ghim: "auto" của vLLM 0.32 đã chọn mistral_common cho mô hình Mistral
     temperature: 0.7
     top_p: 0.95
     max_tokens: 512
@@ -92,19 +139,24 @@ encoders:
 
 transfer_metrics:
   green:
+    family: llama                # RadLlama2-7b (nền Llama 2): LLM-judge, tính vào quy tắc họ (family_rule)
     hf_id: StanfordAIMI/GREEN-RadLlama2-7b       # đúng chữ hoa / thường trên HF
     revision: 832389d56bbd45a36bbd61dfa4f0be76e99f1dad
     package: green_score         # pip install green-score (kiểm tra tên gói trên PyPI/GitHub)
+    dtype: bfloat16
+    gpu_families: [a100, l4]
   ratescore:
     package: RaTEScore           # pip install RaTEScore
   crimson:                       # mã gốc + mô hình gốc (RULES.md quyết định 22)
+    family: gemma                # medgemma-4b (Gemma 3)
     hf_id: rajpurkarlab/medgemma-4b-it-crimson
     revision: 02e8a99bb55fe427bab965222c0c60ee0e76b125
     package: crimson-score==0.2.2  # chép nguyên vào third_party/crimson_score_0_2_2 (không pip install)
     api: vllm                    # như CRIMSONScore(api="vllm"), chạy trong tiến trình
-    dtype: auto                  # bfloat16 như gói nếu GPU hỗ trợ (A100, L4); không thì float32. T4: chỉ chạy được
-                                 # --dtype float32 --tp 2 (Kaggle 2×T4); vLLM từ chối float16 (quyết định 22)
+    dtype: bfloat16              # như gói. T4 không chạy được: vLLM từ chối float16 với Gemma 3, còn float32 vỡ giới
+                                 # hạn shared memory của Triton trên sm75 (vLLM #36802) -> chỉ L4/A100
     tensor_parallel_size: 1
+    gpu_families: [l4, a100]
 
 # Mô hình sinh báo cáo cho E7/E9 (luồng B). Đọc README từng repo để biết định dạng đầu vào.
 report_generators:

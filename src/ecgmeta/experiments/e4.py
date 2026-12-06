@@ -1,44 +1,101 @@
 """E4 — measurement errors at three levels (RQ4), PTB-XL and MIMIC-IV-ECG.
 
-* detection rate by Δ for each field (detected = score(C+,R) > score(C-,R); ties 0.5)
-* threshold gap = D_p(L2) - D_p(L1) on matched pairs with the same Δ (bootstrap over pairs)
+* detection rate by Δ for each field and level L0 / L1 / L2 (detected = score(C+,R) > score(C-,R); ties 0.5),
+  with a 95% CI by ECG and the tie rate. L0 rows: C- is the L0 variant inside the tolerance (đề cương F3)
+* threshold gap = D_p(L2) - D_p(L1) on matched pairs with the same Δ; 95% CI from resampling SOURCE ECGs
+  (shared multinomial weights over ECGs, đề cương L475)
 * L0 penalty rate: share of L0 variants scored lower than C+ (strict, and with δ)
+* secondary (RULES.md mục 4): QTc by the sex-specific limits (450 men / 460 women):
+  D_p(crosses_threshold_sex) - D_p(not crossing), rows with unknown sex dropped
 * MIMIC: same analysis; δ and every choice from MIMIC dev, reported on MIMIC held-out."""
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
-from ..stats.core import ratio_bootstrap, win_vector
+from ..stats.core import _group_sums, bootstrap_weights, dp_ci, ratio_bootstrap, subset_dp_diff, win_vector
 from .common import available_metrics, display, far_threshold, save_table, wide
 
 MEAS_TYPES = ["interval", "qtc", "axis", "hr"]
 
 
+def _meta_file(dataset: str) -> str:
+    return {"ecgerr": "triples.parquet", "mimic": "mimic_triples.parquet", "l0": "l0_pairs.parquet",
+            "mimic_l0": "mimic_l0_pairs.parquet"}[dataset]
+
+
 def _with_meta(ts: pd.DataFrame, dataset: str) -> pd.DataFrame:
+    """Join field / delta / pair_id / threshold flags from the triple files (L0 files for 'l0' / 'mimic_l0')."""
     from ..config import PATHS
 
-    f = "triples.parquet" if dataset == "ecgerr" else "mimic_triples.parquet"
-    t = pd.read_parquet(PATHS.ecgerr_dir / f, columns=["triple_id", "field", "delta", "pair_id", "crosses_threshold", "direction"])
-    return ts.merge(t, on="triple_id", how="left")
+    f = PATHS.ecgerr_dir / _meta_file(dataset)
+    want = ["triple_id", "field", "delta", "pair_id", "crosses_threshold", "crosses_threshold_sex", "direction"]
+    have = pq.read_schema(f).names if f.exists() else []
+    cols = [c for c in want if c in have]
+    if "triple_id" not in cols:
+        return ts.assign(**{c: None for c in want[1:] if c not in ts.columns})
+    t = pd.read_parquet(f, columns=cols).drop_duplicates("triple_id")
+    out = ts.drop(columns=[c for c in cols[1:] if c in ts.columns]).merge(t, on="triple_id", how="left")
+    for c in want[1:]:
+        if c not in out.columns:
+            out[c] = None
+    return out
 
 
-def threshold_gap(ev: pd.DataFrame) -> dict:
+def threshold_gap(ev: pd.DataFrame, n: int | None = None, seed: int | None = None) -> dict:
+    """D_p(L2) - D_p(L1) over complete matched pairs (one L1 and one L2 triple with the same pair_id).
+    CI: source ECGs resampled with shared weights; gap* = weighted mean of L2 wins - weighted mean of L1 wins."""
     m = ev.dropna(subset=["pair_id", "s_pos", "s_neg"])
     m = m[m["level"].isin(["L1", "L2"])]
     pids = m.groupby("pair_id")["level"].nunique()
     m = m[m["pair_id"].isin(pids[pids == 2].index)]
     if m.empty:
-        return {"gap": np.nan, "lo": np.nan, "hi": np.nan, "n_pairs": 0}
+        return {"gap": np.nan, "lo": np.nan, "hi": np.nan, "n_pairs": 0, "n_ecg": 0}
     w = win_vector(m["s_pos"], m["s_neg"])
-    sign = np.where(m["level"] == "L2", 1.0, -1.0)
-    # per pair: win(L2) - win(L1); bootstrap over pairs
-    r = ratio_bootstrap(m["pair_id"].to_numpy(), w * sign, denom=np.where(m["level"] == "L2", 1.0, 0.0))
-    return {"gap": r["point"], "lo": r["lo"], "hi": r["hi"], "n_pairs": int(m["pair_id"].nunique())}
+    is2 = (m["level"] == "L2").to_numpy(float)
+    is1 = 1.0 - is2
+    g = m["ecg_id"].to_numpy()
+    ug, W = bootstrap_weights(g, n, seed)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        boot = ((W @ _group_sums(g, w * is2, ug)) / (W @ _group_sums(g, is2, ug))
+                - (W @ _group_sums(g, w * is1, ug)) / (W @ _group_sums(g, is1, ug)))
+    boot = boot[np.isfinite(boot)]
+    point = float(w[is2 > 0].mean() - w[is1 > 0].mean())
+    lo, hi = (np.percentile(boot, [2.5, 97.5]) if len(boot) else (np.nan, np.nan))
+    return {"gap": point, "lo": float(lo), "hi": float(hi), "n_pairs": int(m["pair_id"].nunique()),
+            "n_ecg": int(len(ug))}
+
+
+def qtc_sex_gap(ev: pd.DataFrame) -> dict:
+    """Secondary QTc analysis with the sex-specific limits: D_p(crosses 450/460) - D_p(does not cross)."""
+    q = ev[(ev["field"] == "QTc") & ev["crosses_threshold_sex"].notna()].dropna(subset=["s_pos", "s_neg"])
+    if q.empty:
+        return {}
+    cross = q["crosses_threshold_sex"].astype(bool).to_numpy()
+    if not cross.any() or cross.all():
+        return {}
+    a, b = dp_ci(q[cross]), dp_ci(q[~cross])
+    d = subset_dp_diff(q, cross, ~cross)
+    return {"dp_l2_sex": a["dp"], "dp_l2_sex_lo": a["lo"], "dp_l2_sex_hi": a["hi"], "ties_l2_sex": a["ties"],
+            "dp_l1_sex": b["dp"], "dp_l1_sex_lo": b["lo"], "dp_l1_sex_hi": b["hi"], "ties_l1_sex": b["ties"],
+            "gap_sex": d["diff"], "lo": d["lo"], "hi": d["hi"], "n_l2_sex": d["n_a"], "n_l1_sex": d["n_b"],
+            "n_dropped_unknown_sex": int(((ev["field"] == "QTc") & ev["crosses_threshold_sex"].isna()).sum())}
+
+
+def _delta_rows(dataset: str, metric: str, ev: pd.DataFrame, level: str | None = None) -> list[dict]:
+    rows = []
+    keys = ["field", "abs_delta"] if level else ["field", "level", "abs_delta"]
+    for k, g in ev.groupby(keys, dropna=True):
+        field, lev, d = (k[0], level, k[1]) if level else k
+        r = dp_ci(g)
+        rows.append({"dataset": dataset, "metric": display(metric), "field": field, "level": lev, "abs_delta": d,
+                     "detection": r["dp"], "lo": r["lo"], "hi": r["hi"], "ties": r["ties"], "n": r["n"]})
+    return rows
 
 
 def analyse(dataset: str, l0_dataset: str, split: str, metrics: list[str]) -> dict:
-    rows_delta, rows_gap, rows_l0 = [], [], []
+    rows_delta, rows_gap, rows_l0, rows_sex = [], [], [], []
     for m in metrics:
         ts = wide(dataset, "Cpos", "Cneg", m)
         if ts.empty or ts["s_pos"].isna().all():
@@ -47,15 +104,14 @@ def analyse(dataset: str, l0_dataset: str, split: str, metrics: list[str]) -> di
         ts = ts[ts["error_type"].isin(MEAS_TYPES)]
         delta = far_threshold(m, ts=wide(dataset, "Cpos", "Cneg", m))  # δ from dev of the same dataset
         ev = ts[ts["split"] == split]
-        ev = ev.assign(abs_delta=ev["delta"].abs())
-        for (field, lev, d), g in ev.groupby(["field", "level", "abs_delta"]):
-            g2 = g.dropna(subset=["s_pos", "s_neg"])
-            w = win_vector(g2["s_pos"], g2["s_neg"])
-            rows_delta.append({"dataset": dataset, "metric": display(m), "field": field, "level": lev, "abs_delta": d,
-                               "detection": float(np.mean(w)) if len(w) else np.nan, "n": len(w)})
+        ev = ev.assign(abs_delta=pd.to_numeric(ev["delta"], errors="coerce").abs())
+        rows_delta += _delta_rows(dataset, m, ev)
         for field, g in ev.groupby("field"):
             rows_gap.append({"dataset": dataset, "metric": display(m), "field": field, **threshold_gap(g)})
         rows_gap.append({"dataset": dataset, "metric": display(m), "field": "all", **threshold_gap(ev)})
+        sx = qtc_sex_gap(ev)
+        if sx:
+            rows_sex.append({"dataset": dataset, "metric": display(m), **sx})
         # L0
         l0 = wide(l0_dataset, "Cpos", "L0", m)
         l0 = l0[l0["split"] == split].dropna(subset=["s_pos", "s_neg"])
@@ -66,7 +122,12 @@ def analyse(dataset: str, l0_dataset: str, split: str, metrics: list[str]) -> di
             r2 = ratio_bootstrap(l0["ecg_id"].to_numpy(), pen_delta.to_numpy())
             rows_l0.append({"dataset": dataset, "metric": display(m), "l0_penalty_strict": r1["point"], "lo": r1["lo"], "hi": r1["hi"],
                             "l0_penalty_delta": r2["point"], "lo_d": r2["lo"], "hi_d": r2["hi"], "delta": delta, "n": len(l0)})
-    return {"by_delta": pd.DataFrame(rows_delta), "gap": pd.DataFrame(rows_gap), "l0": pd.DataFrame(rows_l0)}
+            # L0 by field x |Δ|: detection = win rate of C+ over the L0 variant (ties 0.5)
+            l0m = _with_meta(l0, l0_dataset)
+            l0m = l0m.assign(abs_delta=pd.to_numeric(l0m["delta"], errors="coerce").abs())
+            rows_delta += _delta_rows(dataset, m, l0m, level="L0")
+    return {"by_delta": pd.DataFrame(rows_delta), "gap": pd.DataFrame(rows_gap), "l0": pd.DataFrame(rows_l0),
+            "qtc_sex": pd.DataFrame(rows_sex)}
 
 
 def run(metrics: list[str] | None = None) -> dict:

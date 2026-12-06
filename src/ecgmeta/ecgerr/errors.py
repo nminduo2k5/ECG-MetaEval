@@ -4,13 +4,16 @@ Each function takes a struct and an RNG and returns a list of (s_neg, detail) va
 list means the ECG does not satisfy the precondition. Consistency rules are applied after each
 diagnostic change; the deliberate 'contradiction' type applies them to every field except the one it keeps.
 Measurement types are
-generated across ECGs in levels.py (matched L1/L2 pairs)."""
+generated across ECGs in levels.py (matched L1/L2 pairs).
+
+Omission deletes only MI / ischemia / injury codes per ECG; the secondary codes are a type-level fallback
+(omission_pool), never a per-ECG one (ECGE-06, RULES.md §14)."""
 from __future__ import annotations
 
 import random
 from typing import Callable
 
-from ..config import taxonomy
+from ..config import experiments, taxonomy
 from . import struct as S
 from .consistency import apply_on_add, cannot_add, contradictions
 
@@ -69,17 +72,51 @@ def mi_location(s: dict, rng: random.Random) -> list[Variant]:
     return out
 
 
-def omission(s: dict, rng: random.Random) -> list[Variant]:
+def code_group(code: str) -> str:
+    """Name of the taxonomy code group a code belongs to ('other' if none)."""
+    for g, members in taxonomy()["code_groups"].items():
+        if code in members:
+            return g
+    return "other"
+
+
+def omission(s: dict, rng: random.Random, tier: str = "primary") -> list[Variant]:
+    """Delete one ischemia / infarction code (proposal 6.1, Table 13: group 'Thiếu máu, nhồi máu', 'Bỏ IMI').
+
+    tier='primary' (the default, used per ECG by DIAGNOSTIC_FUNCS) deletes only primary_codes (MI, ischemia and
+    injury codes). tier='secondary' deletes only secondary_codes; it is used by omission_pool() when the whole
+    type is short, never per ECG. Every variant records the dropped code's group and tier, so secondary triples
+    can be reported separately."""
     cfg = _tx()["omission"]
-    present = [c for c in cfg["primary_codes"] if S.has(s, c)]
-    if not present:
-        present = [c for c in cfg["secondary_codes"] if S.has(s, c)]
+    pool = cfg["primary_codes"] if tier == "primary" else cfg["secondary_codes"]
+    sev = cfg.get("secondary_severity") if tier == "secondary" else None
     out = []
-    for c in present:
+    for c in [c for c in pool if S.has(s, c)]:
         sn = S.clone(s)
         f = S.get_finding(sn, c)
         S.remove_code(sn, c)
-        out.append((sn, _detail("omission", location=c, old=c, new=None, certainty=f["certainty"], codes_touched=[c])))
+        det = _detail("omission", location=c, old=c, new=None, certainty=f["certainty"], codes_touched=[c],
+                      code_group=code_group(c), omission_tier=tier)
+        if sev:
+            det["severity"] = sev
+        out.append((sn, det))
+    return out
+
+
+def omission_pool(structs: dict[int, dict], rng: random.Random, min_n: int | None = None,
+                  per_ecg: int | None = None) -> dict[int, list[Variant]]:
+    """Type-level omission rule (ECGE-06): primary codes for every ECG; secondary codes are added only when the
+    number of primary variants over the whole pool (capped at max_variants_per_ecg_per_type per ECG) is below
+    min_per_error_type. The decision is taken once for the type, not per ECG."""
+    cfg = experiments()["ecgerr"]
+    min_n = int(cfg["min_per_error_type"]) if min_n is None else min_n
+    per_ecg = int(cfg["max_variants_per_ecg_per_type"]) if per_ecg is None else per_ecg
+    out = {eid: omission(s, rng) for eid, s in structs.items()}
+    n_primary = sum(min(len(v), per_ecg) for v in out.values())
+    if n_primary < min_n:
+        for eid, s in structs.items():
+            if not out[eid]:
+                out[eid] = omission(s, rng, tier="secondary")
     return out
 
 

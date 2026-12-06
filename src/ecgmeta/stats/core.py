@@ -109,6 +109,76 @@ def holm(pvals: list[float], alpha: float = 0.05) -> tuple[np.ndarray, np.ndarra
     return rej, p_adj
 
 
+def holm_within(df: pd.DataFrame, p_col: str, by: list[str] | None = None, alpha: float = 0.05,
+                out_p: str = "p_holm", out_rej: str = "holm_reject") -> pd.DataFrame:
+    """Holm inside each group of `by` (one family per group; by=None: one family over all rows).
+    Rows with a missing p are left out of every family and get NaN / False."""
+    out = df.copy()
+    out[out_p] = np.nan
+    out[out_rej] = False
+    ok = out[p_col].notna()
+    if not ok.any():
+        return out
+    groups = [(None, out[ok])] if not by else out[ok].groupby(by, dropna=False)
+    for _, g in groups:
+        rej, padj = holm(g[p_col].astype(float).tolist(), alpha=alpha)
+        out.loc[g.index, out_p] = padj
+        out.loc[g.index, out_rej] = rej
+    out[out_rej] = out[out_rej].astype(bool)
+    return out
+
+
+def p_greater(boot, null: float = 0.5, point: float | None = None, method: str = "bootstrap") -> float:
+    """One-sided p-value for H1: statistic > null, from bootstrap replicates.
+    bootstrap: share of replicates <= null. Rejecting at one-sided alpha is the same as the
+    (1 - 2 alpha) percentile CI lying above the null, so alpha = 0.025 gives the 95% CI lower bound.
+    normal: 1 - Phi((point - null) / sd(boot)), finer than 1/B when Holm needs very small p."""
+    b = np.asarray(boot, float)
+    b = b[np.isfinite(b)]
+    if len(b) == 0:
+        return float("nan")
+    if method == "bootstrap":
+        return float(np.mean(b <= null))
+    if method == "normal":
+        from scipy.stats import norm
+
+        pt = float(np.mean(b)) if point is None else float(point)
+        sd = float(np.std(b, ddof=1)) if len(b) > 1 else 0.0
+        if sd == 0.0:
+            return 0.0 if pt > null else 1.0
+        return float(norm.sf((pt - null) / sd))
+    raise ValueError(f"unknown p method: {method}")
+
+
+def subset_dp_diff(df: pd.DataFrame, mask_a, mask_b, pos: str = "s_pos", neg: str = "s_neg", group: str = "ecg_id",
+                   n: int | None = None, seed: int | None = None) -> dict:
+    """D_p(rows in a) - D_p(rows in b) for two subsets of the same table (e.g. two rewrite models), with the
+    same ECG resamples for both subsets (ECGs shared by the subsets are paired)."""
+    ma, mb = np.asarray(mask_a, bool), np.asarray(mask_b, bool)
+    d = df.assign(_a=ma, _b=mb)
+    d = d[(d["_a"] | d["_b"])].dropna(subset=[pos, neg])
+    if not d["_a"].any() or not d["_b"].any():
+        return {"diff": np.nan, "lo": np.nan, "hi": np.nan, "n_a": int(d["_a"].sum()), "n_b": int(d["_b"].sum())}
+    w = win_vector(d[pos], d[neg])
+    a, b = d["_a"].to_numpy(float), d["_b"].to_numpy(float)
+    g = d[group].to_numpy()
+    ug, W = bootstrap_weights(g, n, seed)
+    na, nb = W @ _group_sums(g, a, ug), W @ _group_sums(g, b, ug)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        diff = (W @ _group_sums(g, w * a, ug)) / na - (W @ _group_sums(g, w * b, ug)) / nb
+    diff = diff[np.isfinite(diff)]
+    point = float(w[a > 0].mean() - w[b > 0].mean())
+    return {"diff": point, "lo": float(np.percentile(diff, 2.5)), "hi": float(np.percentile(diff, 97.5)),
+            "n_a": int(a.sum()), "n_b": int(b.sum()), "n_ecg": len(ug)}
+
+
+def project_halfwidth(halfwidth: float, n_now: int, n_target: int) -> float:
+    """CI half-width expected at n_target units when it is `halfwidth` at n_now (SE ~ 1/sqrt(n))."""
+    if not n_now or not n_target or not np.isfinite(halfwidth):
+        return float("nan")
+    return float(halfwidth * np.sqrt(n_now / n_target))
+
+
 def tost_equivalent(boot_diff: np.ndarray, margin: float | None = None, ci: float | None = None) -> dict:
     """TOST via the (1-2a) CI: equivalent iff the 90% CI lies entirely inside [-margin, margin]."""
     margin = float(_cfg()["h7a_equivalence_margin"]) if margin is None else margin

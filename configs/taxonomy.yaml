@@ -189,9 +189,17 @@ transforms:
   mi_location:
     group: [IMI, AMI, ASMI, ALMI, ILMI, LMI, IPLMI, IPMI, PMI]
   omission:
-    # Bỏ sót: ưu tiên mã MI (đề cương), sau đó các mã chẩn đoán khác nếu thiếu ECG.
-    primary_codes: [IMI, AMI, ASMI, ALMI, ILMI, LMI, IPLMI, IPMI, PMI]
+    # Bỏ sót thuộc nhóm "Thiếu máu, nhồi máu" (đề cương 6.1, Bảng 13; ví dụ "Bỏ IMI"): chỉ xóa mã nhồi máu (mi),
+    # thiếu máu cục bộ (ischemia) và tổn thương (injury), đúng như code_groups bên dưới.
+    primary_codes: [IMI, AMI, ASMI, ALMI, ILMI, LMI, IPLMI, IPMI, PMI,
+                    ISC_, ISCAL, ISCIN, ISCIL, ISCAS, ISCLA, ISCAN,
+                    INJAS, INJAL, INJIN, INJLA, INJIL]
+    # Chỉ dùng khi CẢ LOẠI (không xét từng ECG) có ít hơn min_per_error_type (experiments.yaml) biến thể từ
+    # primary_codes (errors.omission_pool). Bộ ba từ mã phụ ghi omission_tier = secondary và code_group của mã
+    # bị xóa trong error_detail, và được báo riêng (RULES.md mục 14).
     secondary_codes: [LVH, RVH, CLBBB, CRBBB, 1AVB, LAFB, AFIB]
+    # null = mã phụ giữ mức nghiêm trọng của loại (critical); đặt critical/significant/minor để gán mức riêng.
+    secondary_severity: null
   fabrication:
     candidates: [LVH, CLBBB, AMI, IMI, AFIB, RVH, 1AVB]   # never_add_with trong consistency.yaml
   negation:

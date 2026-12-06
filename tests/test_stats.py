@@ -94,3 +94,38 @@ def test_decision_rule():
     assert not core.decision(0.85, 0.2).passes
     assert not core.decision(0.75, 0.05).passes
     assert core.decision(0.75, 0.05, dp_min=0.7).passes
+
+
+def test_holm_within_one_family_per_group():
+    df = pd.DataFrame({"g": ["a", "a", "b", "b", "b"], "p": [0.01, 0.04, 0.01, np.nan, 0.03]})
+    h = core.holm_within(df, "p", by=["g"], alpha=0.05)
+    assert h["p_holm"].iloc[:2].tolist() == pytest.approx([0.02, 0.04])
+    assert h["p_holm"].iloc[[2, 4]].tolist() == pytest.approx([0.02, 0.03])     # NaN p is left out of family b
+    assert np.isnan(h["p_holm"].iloc[3]) and not h["holm_reject"].iloc[3]
+    assert core.holm_within(df, "p")["p_holm"].iloc[0] == pytest.approx(0.04)   # one family over all rows
+
+
+def test_p_greater_matches_ci_bound():
+    rng = np.random.default_rng(0)
+    boot = rng.normal(0.55, 0.02, 1000)
+    p = core.p_greater(boot, 0.5)
+    assert p == pytest.approx(np.mean(boot <= 0.5))
+    # p < 0.025 <=> the 2.5th percentile is above 0.5
+    assert (p < 0.025) == (np.percentile(boot, 2.5) > 0.5)
+    pn = core.p_greater(boot, 0.5, point=0.55, method="normal")
+    assert 0 < pn < 0.02
+    assert core.p_greater(np.full(10, 0.7), 0.5, method="normal") == 0.0
+    assert np.isnan(core.p_greater([], 0.5))
+
+
+def test_subset_dp_diff_and_projection():
+    rng = np.random.default_rng(3)
+    n = 400
+    df = pd.DataFrame({"ecg_id": np.repeat(np.arange(200), 2), "model": np.tile(["llama", "mistral"], 200), "s_pos": 1.0})
+    df["s_neg"] = np.where(df["model"].eq("llama"), np.where(rng.random(n) < 0.9, 0.0, 2.0),
+                           np.where(rng.random(n) < 0.7, 0.0, 2.0))
+    r = core.subset_dp_diff(df, df["model"].eq("mistral"), df["model"].eq("llama"))
+    assert r["diff"] < -0.1 and r["lo"] <= r["diff"] <= r["hi"] < 0 and r["n_a"] == r["n_b"] == 200
+    assert np.isnan(core.subset_dp_diff(df, df["model"].eq("x"), df["model"].eq("llama"))["diff"])
+    assert core.project_halfwidth(0.04, 400, 1600) == pytest.approx(0.02)
+    assert np.isnan(core.project_halfwidth(0.04, 0, 1600))

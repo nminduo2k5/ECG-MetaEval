@@ -2,7 +2,9 @@
 
 Mã nguồn cho đề tài ECG-MetaEval, đánh giá các metric chấm báo cáo ECG. Repo gồm ba phần chính:
 
-- **ECGErr**: các bộ ba (R, C⁺, C⁻) có lỗi được cài có kiểm soát.
+- **ECGErr**: các bộ ba (R, C⁺, C⁻) có lỗi được cài có kiểm soát. Mức nghiêm trọng của từng loại lỗi là một
+  *guideline-derived severity prior*: bảng gán trước, neo vào khuyến nghị AHA/ACCF/HRS (RULES.md mục 3, 6),
+  không phải đánh giá của người chấm lâm sàng.
 - **Struct-Rule**: metric luật.
 - **ECGJudge**: metric đa tác tử.
 

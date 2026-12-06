@@ -150,5 +150,6 @@ def test_metrics_and_experiments(built, monkeypatch, tmp_path):
     from ecgmeta.figures.make_figures import make_all
 
     assert make_all() == {}
-    for f in ("F1", "F2", "F3", "F4"):        # F5/F6 need E5-E7 tables (GPU runs)
+    # F1 is drawn by hand; F5/F6 need E5-E7 tables (GPU runs); S1/S3/S4 are supplementary
+    for f in ("F2", "F3", "F4", "S1", "S3", "S4"):
         assert list(PATHS.figures_dir.glob(f"{f}_*.png")), f

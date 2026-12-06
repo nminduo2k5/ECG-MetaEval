@@ -32,7 +32,7 @@ tolerances:
   PR: 10      # ms, IEC 60601-2-25 (trích lại arXiv 1805.05913)
   QRS: 10     # ms, IEC 60601-2-25
   QT: 25      # ms, IEC 60601-2-25
-  QTc: 25     # ms, IEC 60601-2-25
+  QTc: 25     # ms, suy ra từ dung sai QT (QTc tính từ QT và RR; nguồn trích lại chỉ nêu QT) — RULES.md mục 5
   HR: 5       # bpm, đề xuất theo DeepECG-Tok — đã duyệt 03/12/2026
   AXIS: 15    # độ, đề xuất — đã duyệt 03/12/2026
 
@@ -115,3 +115,33 @@ decision:
   bootstrap_n: 1000
   bootstrap_seed: 20261204
   h8_rank_tau_min: 0.6
+  # --- Khóa đăng ký trước cho H1-H4, H6, H7, H9 (thêm 06/12/2026, gói A1) ---
+  # Các giá trị dưới đây là cách đọc đề cương mục 5 và 7.3; dòng có "chờ thầy" cần thầy xác nhận trước tag rules-frozen.
+  alpha: 0.05                        # mức ý nghĩa; CI 95% hai phía; p (Holm) < 0,05 một phía ở họ 2
+  detect_alpha_one_sided: 0.025      # "phát hiện được" = cận dưới CI 95% sau Holm > 0,5 <=> Holm một phía ở 0,025
+  family1_scope: per_error_type      # chờ thầy: per_error_type (đề cương 7.3: các metric trong cùng một loại lỗi) | all_cells
+  family1_realizations: [template, bank]   # kết luận chính phải đứng trên cả hai (đề cương L329); llm là phụ
+  family1_p_method: bootstrap        # chờ thầy: bootstrap (B = bootstrap_n, p nhỏ nhất khác 0 là 1/B) | normal
+  family2_scope: group_x_realization # chờ thầy: group_x_realization (đề cương 7.3) | pooled (4 đối chứng gộp + 2 phép H7b)
+  family2_group_col: group_vi        # chờ thầy: group_vi (cột "Nhóm" của Bảng 13) | error_split
+  h6_margin_test: point_and_p0       # chờ thầy: point_and_p0 (hiệu >= h6_margin và p cho hiệu > 0) | null_margin (H0: hiệu <= h6_margin)
+  h6_main_realizations: [template, bank]   # chờ thầy: ô dùng để kết luận H6 khi family2_scope = group_x_realization (L486 không nêu cách hiện thực hóa; [template, bank, llm] = mọi phần)
+  h7b_realizations: [bank, llm]
+  h7b_require_each_part: true        # chờ thầy: true = ngân hàng câu và LLM đều phải đạt | false = gộp hai phần
+  h7a_ci_halfwidth_max: 0.02         # nửa độ rộng CI 90% dự kiến trên phần template của eval5000; vượt thì tăng eval_set.n
+  text_metrics: [bleu4, rougeL, meteor, ciderD]
+  label_metrics: [scp_f1, f1_ecgbert, ce_f1]
+  llm8b_metrics: [report_score, gem_grounded, deepecgtok, ecg_llm]   # chờ thầy: "LLM-judge cỡ 8B" của H3/H4
+  h1_diagnostic_types: [rhythm_sub, bbb_swap, avb_grade, mi_location]   # chờ thầy: "lỗi đổi bệnh" (có tính omission / fabrication không?)
+  h1_measurement_types: [interval, qtc, axis, hr]
+  h1_near_chance_halfwidth: 0.05     # chờ thầy: "gần 0,5" = CI 95% chứa 0,5 hoặc |D_p - 0,5| <= 0,05
+  h1_label_detect_types: [rhythm_sub, bbb_swap, avb_grade]
+  h1_label_miss_types: [interval, qtc, axis, hr, mi_location]
+  h2_tau_b_min: 0.5
+  h2_excluded: [struct_rule, ecgjudge]
+  h2_decide_on: point                # chờ thầy: point (ước lượng điểm τb) | ci_lo (cận dưới CI 95%)
+  h3_llm8b_far_min: 0.1              # H3: FAR của từng LLM-judge 8B > 0,1 (ước lượng điểm)
+  h3_highest_rule: family_mean       # chờ thầy: family_mean (FAR TB họ chữ > FAR TB mọi họ khác) | every_metric (FAR thấp nhất của metric chữ > FAR cao nhất của mọi metric khác)
+  h4_text_equal_tol: 0.10            # chờ thầy: "phạt ngang" = |phạt L0 (≥ δ) - D_p(L2)| <= 0,10
+  h4_llm_delta_gain_min: 0.10        # chờ thầy: D_p ở |Δ| lớn nhất - ở |Δ| nhỏ nhất >= 0,10 và D_p ở |Δ| nhỏ nhất < dp_min
+  h5_medical_nonsuperiority_margin: 0.02   # chờ thầy: H5 'y khoa không vượt tổng quát' = cận trên CI 95% của D_p(MedGemma) - D_p(Qwen3-30B-A3B) < 0,02 (gói A2)

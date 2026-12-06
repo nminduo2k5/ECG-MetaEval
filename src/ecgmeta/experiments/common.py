@@ -9,9 +9,21 @@ import pandas as pd
 from ..config import PATHS, taxonomy
 from ..metrics.pairs import load_pairs
 from ..metrics.runner import load_scores
-from ..stats.core import far_delta
+from ..stats.core import far_delta, kendall_tau_b
 
-# report_score, gem_grounded, ecg_llm: original prompts (prompts/rubrics/original); crimson: original code + model
+# Label shown next to a metric name in every table and figure (đề cương L383-L387, L578: every metric re-run on
+# another backbone or trained by us is a "bản tái tạo"). GREEN, CRIMSON and RaTEScore run their authors' code and
+# model: no label. The label stays when a rubric is shown at an E5 backbone ("report_score@q30b_4bit/run0").
+RECONSTRUCTION_LABEL = {
+    "f1_ecgbert": "bản tái tạo",
+    "deepecgtok": "bản tái tạo",
+    "ce_f1": "bản tái tạo với backbone mở",
+    "report_score": "bản tái tạo với backbone mở, prompt gốc",
+    "gem_grounded": "bản tái tạo với backbone mở, prompt gốc",
+    "ecg_llm": "bản tái tạo với backbone mở, prompt gốc",
+}
+# metrics whose code/prompt itself is a reconstruction (no original published); report_score, gem_grounded and
+# ecg_llm use the original prompts (prompts/rubrics/original) and are labelled for the open backbone only
 RECONSTRUCTED = {"f1_ecgbert", "ce_f1", "deepecgtok"}
 LLM_METRICS = {"ce_f1", "report_score", "gem_grounded", "deepecgtok", "ecg_llm", "ecgjudge",
                "single_same_info", "single_with_tool", "single_same_budget"}
@@ -24,9 +36,14 @@ def default_variant(metric: str, backbone: str = "main", run: int = 0) -> str:
     return f"{backbone}/run{run}" if base in LLM_METRICS else "default"
 
 
+def base_metric(metric: str) -> str:
+    """Registry name of a metric or of a displayed metric: 'ce_f1@q30b_4bit/run0 (bản tái tạo ...)' -> 'ce_f1'."""
+    return str(metric).split(" (", 1)[0].split("@")[0]
+
+
 def display(metric: str) -> str:
-    m = metric.split("@")[0]
-    return f"{metric} (bản tái tạo)" if m in RECONSTRUCTED else metric
+    lab = RECONSTRUCTION_LABEL.get(base_metric(metric))
+    return f"{metric} ({lab})" if lab else metric
 
 
 @lru_cache(maxsize=None)
@@ -83,11 +100,50 @@ def alt_severity(error_type: str, level: str | None, base_sev: str) -> str:
     return spec["severity_alt"]
 
 
-def far_threshold(metric: str, variant: str | None = None, ts: pd.DataFrame | None = None) -> float:
-    """δ from DEV ECGs, significant errors only (RULES.md)."""
+def far_threshold(metric: str, variant: str | None = None, ts: pd.DataFrame | None = None,
+                  ids: set | None = None) -> float:
+    """δ from DEV ECGs, significant errors only (RULES.md). ids: restrict to these triple_ids first (E5: the
+    splits/dev_tuning.csv triples, so every backbone and run gets δ on the same triples)."""
     ts = triple_scores(metric, variant) if ts is None else ts
+    if ids is not None:
+        ts = ts[ts["triple_id"].isin(ids)]
     dev = ts[(ts["split"] == "dev") & (ts["severity"] == "significant")]
     return far_delta((dev["s_pos"] - dev["s_neg"]).to_numpy())
+
+
+def boot_by_ecg(groups, stat, n: int | None = None, seed: int | None = None) -> dict:
+    """95% percentile CI of stat(row_index) over ECG resamples (whole ECGs drawn with replacement), for
+    statistics that cannot be written as a weighted mean (Kendall tau-b). stat gets an integer index into the
+    rows; NaN replicates are dropped."""
+    from ..config import thresholds
+
+    cfg = thresholds()["decision"]
+    n = int(cfg["bootstrap_n"]) if n is None else n
+    seed = int(cfg["bootstrap_seed"]) if seed is None else seed
+    g = np.asarray(groups)
+    if len(g) == 0:
+        return {"lo": np.nan, "hi": np.nan, "boot": np.array([])}
+    _, inv = np.unique(g, return_inverse=True)
+    order = np.argsort(inv, kind="stable")
+    rows = np.split(order, np.cumsum(np.bincount(inv))[:-1])
+    rng = np.random.default_rng(seed)
+    boot = np.empty(n)
+    for b in range(n):
+        pick = rng.integers(0, len(rows), len(rows))
+        boot[b] = stat(np.concatenate([rows[i] for i in pick]))
+    ok = boot[np.isfinite(boot)]
+    if len(ok) == 0:
+        return {"lo": np.nan, "hi": np.nan, "boot": boot}
+    lo, hi = np.percentile(ok, [2.5, 97.5])
+    return {"lo": float(lo), "hi": float(hi), "boot": boot}
+
+
+def tau_ci(x, y, groups, **kw) -> dict:
+    """Kendall tau-b with p and a 95% ECG-bootstrap CI."""
+    x, y, g = np.asarray(x, float), np.asarray(y, float), np.asarray(groups)
+    t, pv = kendall_tau_b(x, y)
+    r = boot_by_ecg(g, lambda i: kendall_tau_b(x[i], y[i])[0], **kw) if np.isfinite(t) else {"lo": np.nan, "hi": np.nan}
+    return {"tau": t, "p": pv, "lo": r["lo"], "hi": r["hi"]}
 
 
 def save_table(df: pd.DataFrame, name: str) -> None:

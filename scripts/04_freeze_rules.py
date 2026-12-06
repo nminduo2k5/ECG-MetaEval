@@ -7,10 +7,13 @@
 
 Mục CHẶN: thiếu RULES.md / dòng "đã duyệt ngày 03/12/2026"; taxonomy còn split TODO; còn mục chờ thầy quyết
 ("chờ thầy", "cần thầy chốt" trong RULES.md hoặc configs/*.yaml: khi thầy quyết, thay bằng quyết định và ngày);
-thiếu splits dev/held-out; cột PTB-XL+ chưa verified; prompt gốc (prompts/rubrics/original) hoặc mã CRIMSON chép
+thiếu splits (dev/held-out, E7/E9, eval5000/dev_tuning, tập con MedGemma của E5 rút gọn); cột PTB-XL+ chưa
+verified; prompt gốc (prompts/rubrics/original) hoặc mã CRIMSON chép
 nguyên bị sửa (sha256).
 Mục CẢNH BÁO (được phép, nhưng ghi "giá trị tạm ... trước ngày ..." trong RULES.md): số trang AHA, revision mô
-hình, TODO trong prompt rubric.
+hình, TODO trong prompt rubric, mọi dòng còn ghi "giá trị tạm" trong RULES.md hoặc configs/*.yaml.
+Gói OSF gồm RULES.md, configs/, splits/, prompts/ và mã phân tích (BUNDLE_CODE: src/ecgmeta/stats,
+src/ecgmeta/experiments, cách gộp điểm và luật nhất quán / mức số đo).
 """
 from __future__ import annotations
 
@@ -22,12 +25,21 @@ import zipfile
 
 from _common import ROOT, header
 
-from ecgmeta.config import PATHS, ptbxl_plus_columns, taxonomy
+from ecgmeta.config import PATHS, load_yaml, ptbxl_plus_columns, taxonomy
 from ecgmeta.guard import RULES_TAG, tag_exists
 
 APPROVED = "đã duyệt ngày 03/12/2026"
 PENDING_ADVISOR = re.compile(r"chờ thầy|cần thầy chốt|thầy cần chốt", re.IGNORECASE)
-REQUIRED_SPLITS = ["dev.csv", "heldout.csv", "e7.csv", "e9.csv", "e7_swap.csv"]
+# ECGE-12: a provisional value is marked "Giá trị tạm:" (the colon form; the definition line in RULES.md has no colon)
+PROVISIONAL = re.compile(r"giá trị tạm\**\s*:", re.IGNORECASE)
+BUNDLE_DIRS = ["configs", "splits", "prompts"]
+# analysis code frozen with the rules (CRIT-02): tests, Holm families, verdicts, aggregation, consistency/levels
+BUNDLE_CODE = ["src/ecgmeta/stats", "src/ecgmeta/experiments", "src/ecgmeta/judges/aggregate.py",
+               "src/ecgmeta/ecgerr/consistency.py", "src/ecgmeta/ecgerr/levels.py"]
+REQUIRED_SPLITS = ["dev.csv", "heldout.csv", "e7.csv", "e9.csv", "e7_swap.csv",
+                   # splits/ is frozen at the tag: the E5/E6 sets must exist before it (plus e5.medgemma_subset,
+                   # the fixed MedGemma subset of the reduced E5: 11_run_metric.py --write-medgemma-subset)
+                   "eval5000.csv", "dev_tuning.csv"]
 OPTIONAL_SPLITS = ["mimic_dev.csv", "mimic_heldout.csv", "e8.csv"]
 RULES_SECTIONS = ["Phạm vi", "Seed", "Taxonomy", "Ngưỡng chẩn đoán", "Dung sai", "Mức nghiêm trọng", "Trọng số",
                   "FAR", "kiểm định", "ngân sách", "Danh sách metric", "Sai lệch so với kế hoạch"]
@@ -49,22 +61,31 @@ def checks() -> tuple[list[str], list[str]]:
         n_todo = len(re.findall(r"TODO|__\b|\bchưa điền\b", txt))
         if n_todo:
             warn.append(f"RULES.md còn {n_todo} chỗ TODO/chưa điền (ghi 'giá trị tạm, sẽ thay bằng X trước ngày Y')")
-    pending = []
+    pending, provisional = [], []
     for f in [rules, *sorted((ROOT / "configs").glob("*.yaml"))]:
         if f.exists():
             for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
                 if PENDING_ADVISOR.search(line):
                     pending.append(f"{f.relative_to(ROOT).as_posix()}:{i}")
+                if PROVISIONAL.search(line):
+                    provisional.append(f"{f.relative_to(ROOT).as_posix()}:{i}")
     if pending:
         block.append(f"{len(pending)} dòng còn chờ thầy quyết: " + ", ".join(pending))
+    if provisional:
+        warn.append(f"{len(provisional)} dòng còn 'Giá trị tạm' (thay bằng giá trị cuối và ngày trước tag): "
+                    + ", ".join(provisional))
     for et, spec in taxonomy()["error_types"].items():
         if str(spec.get("split_source", "")).startswith("TODO"):
             block.append(f"taxonomy.yaml: {et} còn split_source TODO (chép từ bảng 6.1 đề cương)")
         if str(spec.get("severity_source", "")).startswith("TODO"):
             warn.append(f"taxonomy.yaml: {et} còn severity_source TODO")
-    for f in REQUIRED_SPLITS:
+    medgemma = str((load_yaml("experiments").get("e5") or {}).get("medgemma_subset") or "")
+    for f in REQUIRED_SPLITS + ([medgemma] if medgemma else []):
         if not (PATHS.splits_dir / f).exists():
-            block.append(f"thiếu splits/{f} (scripts/03_make_splits.py)")
+            how = ("scripts/07_ecgerr.py eval-sets" if f in ("eval5000.csv", "dev_tuning.csv")
+                   else "scripts/11_run_metric.py --write-medgemma-subset" if f == medgemma
+                   else "scripts/03_make_splits.py")
+            block.append(f"thiếu splits/{f} ({how})")
     for f in OPTIONAL_SPLITS:
         if not (PATHS.splits_dir / f).exists():
             warn.append(f"thiếu splits/{f}")
@@ -92,16 +113,23 @@ def checks() -> tuple[list[str], list[str]]:
     return block, warn
 
 
+def bundle_files(root=ROOT) -> list:
+    """Files of the OSF bundle: RULES.md, the rule folders and the analysis code (no caches)."""
+    files = [root / "RULES.md"]
+    for d in BUNDLE_DIRS + BUNDLE_CODE:
+        q = root / d
+        found = [q] if q.is_file() else sorted(q.rglob("*")) if q.is_dir() else []
+        files += [p for p in found if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"]
+    return files
+
+
 def bundle() -> str:
     out = PATHS.outputs_dir / "osf"
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"rules_bundle_{dt.date.today():%Y%m%d}.zip"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(ROOT / "RULES.md", "RULES.md")
-        for d in ("configs", "splits", "prompts"):
-            for p in sorted((ROOT / d).rglob("*")):
-                if p.is_file():
-                    z.write(p, str(p.relative_to(ROOT)))
+        for p in bundle_files():
+            z.write(p, p.relative_to(ROOT).as_posix())
     return str(path)
 
 
