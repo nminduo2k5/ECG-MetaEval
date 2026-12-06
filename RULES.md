@@ -179,7 +179,7 @@ Với mỗi trường, mỗi độ lệch Δ và mỗi hướng:
 - **L2**: chọn ECG có giá trị gốc nằm trong khoảng [T − Δ, T), rồi cộng Δ để giá trị mới vượt ngưỡng T.
 - **L1**: chọn ECG có giá trị gốc + Δ < T, rồi cộng Δ (không vượt ngưỡng).
 - Ghép mỗi cặp L1 với một cặp L2 có cùng Δ (`pair_id`).
-- **L0**: độ lệch d với |d| ≤ dung sai. Lưu riêng, không gộp vào FAR ngôn ngữ.
+- **L0**: độ lệch d với |d| ≤ dung sai và không đổi phía so với ngưỡng (Bảng 14; đổi phía thì là L2, quyết định 28). Lưu riêng, không gộp vào FAR ngôn ngữ.
 - Chiều giảm làm tương tự với ngưỡng dưới.
 
 | Trường | Δ (L1/L2) | d (L0) | Hướng | Ngưỡng dùng |
@@ -193,7 +193,8 @@ Với mỗi trường, mỗi độ lệch Δ và mỗi hướng:
 Lỗi số đo chỉ đổi con số. Chỉ chọn ECG mà báo cáo **không** có phát biểu phụ thuộc vào trường bị đổi. Ví dụ:
 - không đổi PR khi báo cáo có 1AVB, AFIB hay WPW;
 - không đổi nhịp tim khi có STACH hay SBRAD;
-- không đổi QRS khi có LAFB hay LPFB, vì tiêu chí 4 của hai block này là QRS < 120 ms (quyết định 25).
+- không đổi QRS khi có LAFB hay LPFB, vì tiêu chí 4 của hai block này là QRS < 120 ms (quyết định 25);
+- không đổi số nào trên ECG có NORM, vì câu "Normal ECG" phụ thuộc mọi số đo (quyết định 28).
 
 Danh sách đầy đủ ở `configs/consistency.yaml`, mục `measurement_exclude_codes`. Với MIMIC, dùng từ khóa trong báo cáo máy thay cho mã SCP. Không sinh lỗi số đo trên ECG của người ≤ 16 tuổi, vì các ngưỡng ở mục 4 là của người lớn (`measurement_min_age_exclusive`, quyết định 25).
 
@@ -392,7 +393,7 @@ Giá trị canh 29999, và thời điểm âm (không áp cho trục), được 
     - R hợp lệ: A(R) == cấu trúc gốc.
     - C⁺ giữ: A(C⁺) == A(R) về mã, số đo, phủ định và mức chắc chắn.
     - C⁻ giữ: A(C⁻) − A(C⁺) đúng bằng phép biến đổi đã cài (kể cả các chỉnh sửa theo luật nhất quán), không thêm thay đổi nào khác, và không rỗng.
-- **Luật nhất quán**: `configs/consistency.yaml`. Áp sau mỗi phép cài lỗi chẩn đoán, trừ loại "mâu thuẫn nội tại". Ví dụ: đổi sang AFIB thì bỏ PR và nhịp xoang; đổi sang CLBBB/CRBBB thì nâng QRS lên 130 nếu QRS < 120; đổi sang 1AVB thì nâng PR lên 220 nếu PR ≤ 200.
+- **Luật nhất quán**: `configs/consistency.yaml`. Áp sau mỗi phép cài lỗi chẩn đoán. Loại "mâu thuẫn nội tại" áp luật cho mọi trường trừ trường nó cố ý giữ, để C⁻ chỉ có đúng một mâu thuẫn (quyết định 28). Ví dụ: đổi sang AFIB thì bỏ khoảng PR và mô tả sóng P (nhịp xoang, 1AVB, LPR, WPW, LAO/LAE, RAO/RAE, PAC); đổi sang CLBBB/CRBBB thì nâng QRS lên 130 nếu QRS < 120; đổi sang 1AVB thì nâng PR lên 220 nếu PR ≤ 200; thêm một mã không đi cùng "Normal ECG" thì bỏ NORM (quyết định 28).
 - **Tỷ lệ giữ lại tối thiểu**: 80% ở mỗi loại lỗi × cách hiện thực hóa, đo trên chạy thử 500 bộ ba trên ECG dev. Ô nào dưới mức này thì sửa trên dev trước khi mở rộng.
   - Trước khi phần LLM xong, `07_ecgerr.py pilot` / `report` in bảng tạm chỉ gồm template và ngân hàng câu (`outputs/tables/E1_retention_pilot_partial.csv`). Ô LLM ghi là "chờ GPU", không bao giờ là 0%.
   - Tỷ lệ 100% của template và ngân hàng câu không tự chứng minh nhãn đúng, vì câu của hai cách này được dựng để bộ A đọc được. Mỗi lần chạy thử phải đọc mẫu bằng mắt (quyết định 19, 20 đến từ việc đọc mẫu).
@@ -579,6 +580,19 @@ Các quyết định này cố định cùng file quy tắc.
     - Đầu vào giống hệt (cùng mô hình, revision, commit mã, cài đặt sinh và sha256 của từng đầu vào mô hình đọc) chỉ gọi mô hình một lần; các mục còn lại ghi lại báo cáo đó kèm `reused_from` (`run_generators.input_id`). Giải mã tham lam nên chạy lại cho cùng kết quả. Mỗi mô hình vì vậy cần khoảng 1.001 lượt cho E7 thay vì 3.000.
     - Wrapper gọi đúng điểm vào của tác giả: `model_ecg_resume.py` (PULSE, GEM) và `swift infer` với bản ms-swift đã sửa trong repo ECG-R1. Khác biệt duy nhất: PULSE nạp mô hình một lần và ghi từng báo cáo ngay khi xong; ECG-R1 chạy một tiến trình, lô 8, fp16 trên T4 (bf16 trên L4/A100). Mọi cài đặt ghi vào `<lô>/<mô hình>_env.json`.
     - Mọi điều kiện của một mô hình chạy trên cùng loại GPU và cùng môi trường, vì fp16, kernel và kích thước lô có thể đổi văn bản tham lam.
+
+28. **C⁻ không được tự mâu thuẫn ngoài lỗi đã cài; L0 theo đúng Bảng 14** (rà đề cương 06/12, mục ECGE-01, 02, 09). Ba chỗ code lệch chữ của đề cương mục 6.1:
+    - **Lỗi số đo trên ECG có NORM.** Dòng 360 của đề cương: chọn ECG mà báo cáo không có phát biểu nào phụ thuộc vào số bị đổi. Câu "Normal ECG" phụ thuộc mọi số đo. Code cũ vẫn cho đổi số trên ECG NORM, nên 438/1.766 (24,8 %) cặp L2 của kho pilot có C⁻ dạng "Normal ECG … PR 206 ms". Nay NORM nằm trong `measurement_exclude_codes` của mọi trường, áp cho cả L1 lẫn L2 để hai nhóm cặp cùng thành phần ECG. Phía MIMIC dùng biểu thức `(?<!ab)normal (ecg|ekg|electrocardiogram)` và `within normal limits` (`mimic_measurement_exclude_patterns_all`). Sau khi loại, kho cặp toàn pool vẫn có 900 / 900 / 900 / 850 cặp L1+L2 cho trục / nhịp tim / khoảng / QTc, trên mức 800 cặp mỗi loại.
+    - **Bảng luật nhất quán còn hở.** Dòng 363: đổi sang AFIB thì bỏ khoảng PR và mô tả sóng P. Code cũ chỉ bỏ PR và nhịp xoang, nên có C⁻ "rung nhĩ" kèm 1AVB, LPR, lớn nhĩ, PAC, WPW hoặc "Normal ECG" (773 biến thể giữ NORM, 362 giữ mã phụ thuộc sóng P/PR). Sửa:
+      - AFIB/AFLT bỏ thêm 1AVB, LPR, WPW (dựa trên khoảng PR) và LAO/LAE, RAO/RAE, PAC (mô tả sóng P);
+      - CLBBB bỏ LAFB/LPFB (PTB-XL: 0/536 ECG CLBBB có LAFB; CRBBB kèm LAFB là block hai phân nhánh, có thật, nên giữ);
+      - 3AVB bỏ LPR;
+      - thêm mã nào trong `norm_incompatible` thì bỏ NORM. Danh sách lấy theo tần suất đồng xuất hiện với NORM trong PTB-XL 1.0.3 (dưới 8 %). SBRAD, STACH, SARRH, IRBBB, LPR, PAC, PVC hay đi cùng NORM (17–55 %) nên không nằm trong danh sách;
+      - không thêm 1AVB (bịa hay mâu thuẫn nội tại) lên ECG có AFIB, AFLT, 2AVB hay 3AVB (`never_add_with`).
+      Phép "mâu thuẫn nội tại" nay cũng áp luật nhất quán, trừ đúng trường nó cố ý giữ (ví dụ AFIB vẫn giữ PR nhưng bỏ LAO/LAE; CLBBB giữ QRS hẹp nhưng bỏ LAFB). Trước sửa này, kho cặp pilot còn 55 C⁻ loại này mang thêm mâu thuẫn AF với mã sóng P/PR và 42 C⁻ CLBBB kèm LAFB/LPFB.
+    - **L0 phải không đổi phía so với ngưỡng.** Bảng 14: L0 là "không quá dung sai đo và không đổi phía so với ngưỡng"; L2 là mọi thay đổi đổi phía. `classify_change` cũ xét dung sai trước, nên QTc 490 → 510, PR 196 → 204, QRS 116 → 124 bị xếp L0 và bị bỏ qua trong Struct-Rule, agent 3 của ECGJudge và phần chấm tự động E9. Nay xét đổi phía trước (L2), rồi mới xét dung sai (L0), còn lại là L1. Bộ sinh ECGErr không đổi, vì `generate_field` vốn cấm đổi phía ở L0.
+    - Pilot chạy lại trên ECG dev sau các sửa này; bản cũ lưu ở `ecgerr/archive/`.
+    - Tắt từng luật: bỏ NORM khỏi `measurement_exclude_codes`; để trống `norm_incompatible`; xóa các mã thêm trong `on_add`; đảo lại thứ tự hai phép kiểm trong `classify_change`.
 
 ## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
 

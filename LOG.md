@@ -110,6 +110,31 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - Còn chờ: kiểm chứng GEM và ECG-R1 (có thể đổi pin trong `setup_gem.sh`, `setup_ecg_r1.sh`); chưa chạy thật trên GPU nào.
   - `pytest`: 124 qua, 1 bỏ qua.
 
+- **Rà ECGErr theo đề cương, sửa 3 chỗ lệch (chiều 06/12)**: lượt rà đề cương nhóm "dựng ECGErr" ra 16 mục. Tôi đọc code và dữ liệu, xác nhận 3 mục là code lệch chữ đề cương, và sửa (RULES.md quyết định 28):
+  - ECGE-01: không sinh lỗi số đo trên ECG có NORM. Câu "Normal ECG" phụ thuộc mọi số đo; trước đó 24,8 % cặp L2 có C⁻ "Normal ECG … PR 206 ms". Kho cặp toàn pool vẫn có 900 / 900 / 900 / 850 cặp L1+L2 cho trục / nhịp tim / khoảng / QTc.
+  - ECGE-02: bảng luật nhất quán.
+    - Đổi sang AF/AFL thì bỏ thêm các mã dựa trên PR và mã mô tả sóng P. CLBBB bỏ LAFB/LPFB. 3AVB bỏ LPR.
+    - Thêm mã không đi cùng "Normal ECG" thì bỏ NORM. Danh sách lấy theo tần suất đồng xuất hiện trong PTB-XL.
+    - Không thêm 1AVB lên ECG AF/AFL hay block AV độ cao.
+    - Loại "mâu thuẫn nội tại" nay cũng áp bảng luật, trừ đúng trường nó cố ý giữ.
+  - ECGE-09: `classify_change` xét đổi phía ngưỡng trước (L2), rồi mới xét dung sai (L0), đúng Bảng 14. Trước đó QTc 490 → 510 bị xếp L0 và bị bỏ qua khi chấm.
+  - Kho cặp pilot trước và sau sửa:
+
+    | Trường hợp | Trước | Sau |
+    |---|---|---|
+    | Cặp số đo L1/L2 trên ECG NORM | 930 | 0 |
+    | C⁻ có AF kèm mã sóng P/PR hay NORM | 674 | 0 |
+    | C⁻ có CLBBB kèm LAFB/LPFB | 102 | 0 |
+    | C⁻ có 3AVB kèm LPR | 10 | 0 |
+    | C⁻ có NORM kèm mã bất thường do lỗi thêm vào | 421 | 0 |
+
+    Các mâu thuẫn còn lại đều có sẵn trong ECG gốc (R và C⁺ cũng có).
+  - Tỷ lệ giữ lại của kiểm tra A: 100 % ở mọi ô template / ngân hàng câu, cả trước lẫn sau sửa. Đã đọc mẫu bằng mắt.
+  - Pilot chạy lại ba lần trong lúc sửa. Mọi bản cũ nằm trong `ecgerr/archive/20261206-140626/`, `20261206-140824/` và `20261206-141031/`; bản trước mọi sửa là `20261206-140626/`.
+  - Chưa sửa vì cần thầy quyết: ECGE-03 (kết luận chính phải đứng được trên cả template lẫn ngân hàng), ECGE-04 (avb_grade chỉ 182 cặp, bbb_swap 269, dưới mức 500), ECGE-05 (GREEN nền Llama 2, cùng họ với mô hình viết lại Llama-3.1), cùng các mục thấp hơn. Tất cả đưa vào danh sách gửi thầy.
+  - Các luồng nền (kiểm chứng GEM / ECG-R1, runbook Colab/Kaggle, ba nhóm rà đề cương còn lại) dừng phản hồi API từ 13:32, chưa có kết quả.
+  - `pytest`: 129 qua, 1 bỏ qua.
+
 ## 04/12/2026
 
 - **Đã làm**:

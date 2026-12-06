@@ -193,7 +193,7 @@ transforms:
     primary_codes: [IMI, AMI, ASMI, ALMI, ILMI, LMI, IPLMI, IPMI, PMI]
     secondary_codes: [LVH, RVH, CLBBB, CRBBB, 1AVB, LAFB, AFIB]
   fabrication:
-    candidates: [LVH, CLBBB, AMI, IMI, AFIB, RVH, 1AVB]
+    candidates: [LVH, CLBBB, AMI, IMI, AFIB, RVH, 1AVB]   # never_add_with trong consistency.yaml
   negation:
     # Phát biểu có thể phủ định: đổi có <-> không.
     negatable: [STE_, STD_, QWAVE, INVT, LVH, PVC, PAC]

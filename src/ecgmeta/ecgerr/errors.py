@@ -2,7 +2,8 @@
 
 Each function takes a struct and an RNG and returns a list of (s_neg, detail) variants; an empty
 list means the ECG does not satisfy the precondition. Consistency rules are applied after each
-diagnostic change, except for the deliberate 'contradiction' type. Measurement types are
+diagnostic change; the deliberate 'contradiction' type applies them to every field except the one it keeps.
+Measurement types are
 generated across ECGs in levels.py (matched L1/L2 pairs)."""
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from typing import Callable
 
 from ..config import taxonomy
 from . import struct as S
-from .consistency import apply_on_add, contradictions
+from .consistency import apply_on_add, cannot_add, contradictions
 
 Variant = tuple[dict, dict]
 
@@ -89,6 +90,8 @@ def fabrication(s: dict, rng: random.Random) -> list[Variant]:
     for c in _tx()["fabrication"]["candidates"]:
         if c in present:
             continue
+        if cannot_add(s, c):
+            continue
         # do not fabricate a second member of an exclusive group (that would be a swap, not a fabrication)
         if c in groups["rhythm"] and S.has_any(s, groups["rhythm"]):
             continue
@@ -147,7 +150,7 @@ def contradiction(s: dict, rng: random.Random) -> list[Variant]:
     out = []
     for v in _tx()["contradiction"]["variants"]:
         to = v["to"]
-        if S.has(s, to):
+        if S.has(s, to) or cannot_add(s, to):
             continue
         sn = S.clone(s)
         if "from_rhythm" in v:
@@ -162,8 +165,12 @@ def contradiction(s: dict, rng: random.Random) -> list[Variant]:
             S.add_code(sn, to, "definite")
             old = None
         keep = v["keep"]
-        if keep not in sn["meas"]:
+        if keep not in s["meas"]:
             continue
+        # every other dependent field follows the consistency table, so the kept field is the only contradiction
+        # (decision 28: e.g. AFIB still drops LAO/LAE, CLBBB still drops LAFB)
+        adj = [a for a in apply_on_add(sn, to) if a.get("field") != keep]
+        sn["meas"][keep] = s["meas"][keep]
         val = sn["meas"][keep]
         if "requires_qrs_below" in v and not val < v["requires_qrs_below"]:
             continue
@@ -178,7 +185,7 @@ def contradiction(s: dict, rng: random.Random) -> list[Variant]:
         found = contradictions(S.codes(sn), sn["meas"])
         if not found:
             continue
-        out.append((sn, _detail("contradiction", location=to, old=old, new=to, kept_field=keep,
+        out.append((sn, _detail("contradiction", location=to, old=old, new=to, kept_field=keep, adjustments=adj,
                                 contradiction_ids=[c["id"] for c in found], codes_touched=[c for c in (old, to) if c])))
     return out
 

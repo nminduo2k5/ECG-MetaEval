@@ -1,8 +1,8 @@
 """Measurement errors at three levels with matched magnitude (mục 5.2).
 
-L0: |d| <= tolerance (not an error; stored separately)
+L0: |d| <= tolerance and on the same side of the threshold (not an error; stored separately)
 L1: |Δ| > tolerance, does not cross the diagnostic threshold  -> minor
-L2: |Δ| > tolerance, crosses the threshold                    -> significant (QTc > 500: critical)
+L2: crosses the threshold (Bảng 14: any change of side)       -> significant (QTc > 500: critical)
 L1 and L2 are generated in pairs with the same Δ on different ECGs (pair_id)."""
 from __future__ import annotations
 
@@ -37,11 +37,13 @@ def abnormal(field: str, v: float, sex: str | None = None, variant: str = "prima
 
 
 def classify_change(field: str, old: float, new: float, sex: str | None = None) -> str:
-    """L0 / L1 / L2 for a measurement change (used by Struct-Rule, ECGJudge agent 3, E9)."""
+    """L0 / L1 / L2 for a measurement change (used by Struct-Rule, ECGJudge agent 3, E9).
+    Proposal Bảng 14: L0 is within tolerance AND on the same side of the threshold, so a change of side is L2 even
+    when it is within tolerance (quyết định 28)."""
+    if abnormal(field, new, sex) != abnormal(field, old, sex):
+        return "L2"
     tol = thresholds()["tolerances"][field]
-    if abs(new - old) <= tol:
-        return "L0"
-    return "L2" if abnormal(field, new, sex) != abnormal(field, old, sex) else "L1"
+    return "L0" if abs(new - old) <= tol else "L1"
 
 
 def severity_for(field: str, level: str, new: float | None = None, old: float | None = None) -> str:

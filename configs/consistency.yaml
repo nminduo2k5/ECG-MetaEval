@@ -1,13 +1,28 @@
-# Bảng luật nhất quán (mục 5.2). Áp sau mỗi phép cài lỗi chẩn đoán, TRỪ loại "contradiction".
+# Bảng luật nhất quán (mục 5.2). Áp sau mỗi phép cài lỗi chẩn đoán. Loại "contradiction" áp cho mọi trường trừ
+# trường nó cố ý giữ (quyết định 28), để C- chỉ có đúng một mâu thuẫn.
 # Bổ sung dần; mỗi lần sửa ghi vào LOG.md.
 
+# Mã làm câu "Normal ECG" (NORM) không còn đúng: thêm một mã này thì bỏ NORM (quyết định 28). Danh sách theo tần suất
+# đồng xuất hiện trong PTB-XL 1.0.3 (21.799 ECG): mỗi mã đi cùng NORM < 8 % số lần (AFIB 37/1.514, AFLT 0/73,
+# CLBBB 0/536, CRBBB 0/541, 1AVB 38/793, 2AVB 1/14, 3AVB 0/16, LAFB 21/1.623, IMI 1/2.676, LVH 1/2.132, ...).
+# Không có trong danh sách vì hay đi cùng NORM: SBRAD 55 %, STACH 29 %, SARRH 55 %, IRBBB 22 %, LPR 24 %, PAC 32 %, PVC 17 %.
+norm_incompatible: [AFIB, AFLT, CLBBB, CRBBB, ILBBB, 1AVB, 2AVB, 3AVB, LAFB, LPFB, IMI, AMI, ASMI, ALMI, ILMI, LMI,
+                    IPLMI, IPMI, PMI, LVH, RVH, LAO/LAE, RAO/RAE, WPW]
+
+# Không thêm mã này lên ECG đang có một trong các mã kèm theo (bịa và mâu thuẫn nội tại; quyết định 28):
+# 1AVB cần khoảng PR cố định, nên không đi với rung / cuồng nhĩ hay block AV độ cao hơn.
+never_add_with:
+  1AVB: [AFIB, AFLT, 2AVB, 3AVB]
+
 on_add:
+  # Đề cương 6.1: "đổi sang AFIB thì bỏ khoảng PR và mô tả sóng P". Bỏ nhịp xoang, các mã dựa trên khoảng PR
+  # (1AVB, LPR, WPW) và các mã mô tả sóng P (LAO/LAE, RAO/RAE, PAC) (quyết định 28).
   AFIB:
     drop_measurements: [PR]
-    drop_codes: [SR, SBRAD, STACH, SARRH]     # bỏ mô tả sóng P / nhịp xoang
+    drop_codes: [SR, SBRAD, STACH, SARRH, 1AVB, LPR, WPW, LAO/LAE, RAO/RAE, PAC]
   AFLT:
     drop_measurements: [PR]
-    drop_codes: [SR, SBRAD, STACH, SARRH]
+    drop_codes: [SR, SBRAD, STACH, SARRH, 1AVB, LPR, WPW, LAO/LAE, RAO/RAE, PAC]
   SR:
     drop_codes: [AFIB, AFLT]
     set_measurement_if_missing:
@@ -15,7 +30,7 @@ on_add:
   CLBBB:
     min_measurement: {QRS: 120}
     raise_to: {QRS: 130}
-    drop_codes: [CRBBB, ILBBB, IRBBB]
+    drop_codes: [CRBBB, ILBBB, IRBBB, LAFB, LPFB]   # PTB-XL: CLBBB kèm LAFB 0/536 (CRBBB kèm LAFB thì có thật)
   CRBBB:
     min_measurement: {QRS: 120}
     raise_to: {QRS: 130}
@@ -26,7 +41,7 @@ on_add:
     drop_codes: [CLBBB, CRBBB, ILBBB]
   3AVB:
     drop_measurements: [PR]   # bỏ PR cố định
-    drop_codes: [1AVB, 2AVB]
+    drop_codes: [1AVB, 2AVB, LPR]
   2AVB:
     drop_codes: [1AVB, 3AVB]
   1AVB:
@@ -44,13 +59,15 @@ on_add:
 # phụ thuộc vào trường bị đổi (mục 5.2, hai dòng cuối bảng luật).
 # QRS có LAFB, LPFB: AHA/ACCF/HRS phần III tr. e237 đặt "QRS duration less than 120 ms" làm tiêu chí 4 của
 # block phân nhánh trái trước / sau, nên nâng QRS lên >= 120 sẽ mâu thuẫn với phát biểu đó (quyết định 25).
+# NORM ("Normal ECG") phụ thuộc vào mọi số đo: L2 đẩy số qua ngưỡng mà C- vẫn giữ NORM thì C- tự mâu thuẫn. Loại cả
+# ở L1 để hai nhóm cặp L1/L2 có cùng thành phần ECG (quyết định 28).
 measurement_exclude_codes:
-  PR: [1AVB, 2AVB, 3AVB, LPR, WPW, AFIB, AFLT, PACE]
-  QRS: [CLBBB, CRBBB, ILBBB, IRBBB, IVCD, WPW, PACE, ABQRS, LAFB, LPFB]
-  QTc: [LNGQT]
-  QT: [LNGQT]
-  AXIS: [LAFB, LPFB]
-  HR: [STACH, SBRAD, SVTAC, PSVT, AFLT]
+  PR: [NORM, 1AVB, 2AVB, 3AVB, LPR, WPW, AFIB, AFLT, PACE]
+  QRS: [NORM, CLBBB, CRBBB, ILBBB, IRBBB, IVCD, WPW, PACE, ABQRS, LAFB, LPFB]
+  QTc: [NORM, LNGQT]
+  QT: [NORM, LNGQT]
+  AXIS: [NORM, LAFB, LPFB]
+  HR: [NORM, STACH, SBRAD, SVTAC, PSVT, AFLT]
 
 # Các ngưỡng ở RULES.md mục 4 chỉ dành cho người lớn. Phần III tr. e236 chỉ cho trẻ em giá trị khác và đặt mốc
 # "subjects older than 16 years of age"; tr. e237 viết "children up to 16 years of age". ECG của người <= 16 tuổi
@@ -67,6 +84,8 @@ mimic_measurement_exclude_keywords:
   QT: ["prolonged qt", "long qt", "qt prolongation"]
   AXIS: ["axis deviation", "fascicular block", "hemiblock", "lafb", "lpfb", "axis"]
   HR: ["tachycardia", "bradycardia"]
+# Câu "bình thường" của báo cáo máy, tương ứng NORM; áp cho mọi trường (biểu thức chính quy, không khớp "abnormal").
+mimic_measurement_exclude_patterns_all: ['(?<!ab)normal (ecg|ekg|electrocardiogram)', 'within normal limits']
 
 # Luật mâu thuẫn nội tại (Struct-Rule kiểm tra trên riêng ứng viên; dùng cả cho agent 6).
 contradiction_rules:

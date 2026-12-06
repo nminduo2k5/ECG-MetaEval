@@ -2,14 +2,19 @@
 except the deliberate 'contradiction' type."""
 from __future__ import annotations
 
+import re
+
 from ..config import consistency as consistency_cfg
 from . import struct as S
 
 
 def apply_on_add(s: dict, code: str) -> list[dict]:
     """Mutate s so that it stays internally consistent after `code` was added. Returns adjustments."""
-    rules = consistency_cfg().get("on_add", {}).get(code)
     adj: list[dict] = []
+    if code in (consistency_cfg().get("norm_incompatible") or []) and S.has(s, "NORM"):
+        S.remove_code(s, "NORM")  # "normal ECG" cannot stand next to this finding
+        adj.append({"op": "drop_code", "code": "NORM"})
+    rules = consistency_cfg().get("on_add", {}).get(code)
     if not rules:
         return adj
     for c in rules.get("drop_codes", []) or []:
@@ -41,6 +46,11 @@ def apply_on_add(s: dict, code: str) -> list[dict]:
             s["meas"][f] = int(lower_to.get(f, hi - 1))
             adj.append({"op": "lower_meas", "field": f, "old": old, "new": s["meas"][f]})
     return adj
+
+
+def cannot_add(s: dict, code: str) -> bool:
+    """True if `code` must not be added to this ECG (consistency.yaml never_add_with)."""
+    return S.has_any(s, (consistency_cfg().get("never_add_with") or {}).get(code, []))
 
 
 def contradictions(codes: set[str], meas: dict[str, int]) -> list[dict]:
@@ -78,4 +88,5 @@ def measurement_excluded(s: dict, field: str) -> bool:
 def mimic_measurement_excluded(report: str, field: str) -> bool:
     kws = consistency_cfg().get("mimic_measurement_exclude_keywords", {}).get(field, [])
     low = (report or "").lower()
-    return any(k in low for k in kws)
+    pats = consistency_cfg().get("mimic_measurement_exclude_patterns_all") or []
+    return any(k in low for k in kws) or any(re.search(p, low) for p in pats)
