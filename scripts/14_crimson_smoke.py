@@ -1,18 +1,22 @@
 """Chạy thử CRIMSON (mã gốc) trên GPU hiện tại trước khi chấm thật (RULES.md quyết định 22).
 
-Gói gốc cố định bfloat16. GPU T4 (Colab/Kaggle) không có bfloat16, mà mô hình họ Gemma có thể tràn số ở float16.
+Gói gốc cố định bfloat16, cần GPU có compute capability ≥ 8.0 (L4, A100). T4 (Colab/Kaggle) không có bfloat16; vLLM
+từ chối float16 với mô hình này (gemma3_text), còn float32 không vừa một T4 16 GB. Trên T4 chỉ chạy được float32
+chia trên hai GPU (Kaggle 2×T4). CRIMSONMetric kiểm tra dtype, bộ nhớ GPU và phiên bản transformers/vLLM trước khi
+tải mô hình (transfer.check_crimson_runtime).
 Script chấm vài cặp báo cáo tự viết (không đụng dữ liệu held-out; --dev-pairs lấy thêm cặp dev ∩ loại lỗi dev).
 Thoát với mã 1 nếu dtype này làm hỏng mô hình:
-  - có câu trả lời rỗng hoặc không đọc được JSON;
+  - một trong 6 cặp cố định có câu trả lời rỗng hoặc không đọc được JSON;
+  - quá DEV_FAIL_TOLERANCE cặp dev không đọc được (gói gốc coi vài câu hỏng là bình thường: in cảnh báo, điểm rỗng);
   - có điểm ngoài [-1, 1];
   - hai cặp giống hệt nhau < 0,9;
   - cặp bịa phát hiện khẩn cấp >= 0.
 Mọi câu trả lời thô -> outputs/raw/crimson/_smoke/<thời điểm>.jsonl (không ghi đè).
 
-    python scripts/14_crimson_smoke.py                          # dtype auto: bfloat16 nếu GPU hỗ trợ, không thì float16
-    python scripts/14_crimson_smoke.py --dtype float32 --tp 2   # Kaggle 2×T4
+    python scripts/14_crimson_smoke.py                          # dtype auto: bfloat16 nếu GPU hỗ trợ, không thì float32
+    CUDA_VISIBLE_DEVICES=0,1 python scripts/14_crimson_smoke.py --dtype float32 --tp 2   # Kaggle 2×T4
     python scripts/14_crimson_smoke.py --dev-pairs 200          # thêm 200 cặp dev để so hai dtype
-    python scripts/14_crimson_smoke.py --compare A.jsonl B.jsonl   # so hai lần chạy (vd. bfloat16 với float16 trên L4)
+    python scripts/14_crimson_smoke.py --compare A.jsonl B.jsonl   # so hai lần chạy (vd. bfloat16 với float32 trên L4)
 """
 from __future__ import annotations
 
@@ -24,6 +28,7 @@ from _common import header
 from ecgmeta.config import PATHS
 from ecgmeta.io_utils import read_jsonl, timestamped, vllm_version, write_jsonl
 
+DEV_FAIL_TOLERANCE = 0.05   # tỷ lệ cặp dev không đọc được tối đa trước khi coi dtype này là hỏng
 IDENTICAL = "sinus rhythm. left axis deviation. left anterior fascicular block. non-specific st-t changes in v5, v6."
 # case -> (reference, candidate)
 CASES = {
@@ -71,9 +76,17 @@ def run(a) -> int:
     for row in rows[:len(CASES)]:
         print(f"  {row['case']:<20} {row['score']}" + (f"  LỖI: {row['error']}" if row["error"] else ""))
     hard, soft = [], []
-    bad = [row["case"] for row in rows if row["score"] is None or not (row["response"] or "").strip()]
-    if bad:
-        hard.append(f"{len(bad)}/{len(rows)} câu trả lời rỗng / không đọc được JSON: {bad[:5]}")
+    failed = [row["case"] for row in rows if row["score"] is None or not (row["response"] or "").strip()]
+    fixed = [k for k in failed if k in CASES]
+    if fixed:
+        hard.append(f"cặp cố định rỗng / không đọc được JSON: {fixed}")
+    n_dev = len(rows) - len(CASES)
+    if n_dev:
+        dev_bad = [k for k in failed if k not in CASES]
+        rate = len(dev_bad) / n_dev
+        print(f"  cặp dev không đọc được: {len(dev_bad)}/{n_dev} = {rate:.1%} (ngưỡng {DEV_FAIL_TOLERANCE:.0%})")
+        if rate > DEV_FAIL_TOLERANCE:
+            hard.append(f"{len(dev_bad)}/{n_dev} cặp dev không đọc được > {DEV_FAIL_TOLERANCE:.0%}: {dev_bad[:5]}")
     off = [k for k, v in s.items() if v is not None and not (math.isfinite(v) and -1 <= v <= 1)]
     if off:
         hard.append(f"điểm ngoài [-1, 1]: {off}")
@@ -112,6 +125,9 @@ def compare(a_path: str, b_path: str) -> int:
     header(f"{da} ({a_path}) so với {db} ({b_path}): {len(common)} cặp chung")
     print(f"  câu trả lời giống hệt từng ký tự: {same_text}/{len(common)}")
     print(f"  chấm được ở cả hai: {len(both)}/{len(common)}")
+    for name, d in ((da, a), (db, b)):
+        n_fail = sum(d[k]["score"] is None for k in common)
+        print(f"  không đọc được ở {name}: {n_fail}/{len(common)} = {n_fail / len(common):.1%}")
     if diffs:
         diffs.sort()
         print(f"  |Δ điểm|: trung bình {sum(diffs) / len(diffs):.4f}, trung vị {diffs[len(diffs) // 2]:.4f}, "
@@ -121,7 +137,8 @@ def compare(a_path: str, b_path: str) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dtype", choices=["auto", "bfloat16", "float16", "float32"], default=None)
+    ap.add_argument("--dtype", choices=["auto", "bfloat16", "float32"], default=None,
+                    help="auto = bfloat16 nếu GPU hỗ trợ, không thì float32 (T4: cần --tp 2). vLLM từ chối float16")
     ap.add_argument("--tp", type=int, default=None)
     ap.add_argument("--dev-pairs", type=int, default=0)
     ap.add_argument("--compare", nargs=2, metavar=("A", "B"))

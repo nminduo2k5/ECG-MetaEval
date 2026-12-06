@@ -102,7 +102,8 @@ transfer_metrics:
     revision: 02e8a99bb55fe427bab965222c0c60ee0e76b125
     package: crimson-score==0.2.2  # chép nguyên vào third_party/crimson_score_0_2_2 (không pip install)
     api: vllm                    # như CRIMSONScore(api="vllm"), chạy trong tiến trình
-    dtype: auto                  # bfloat16 như gói nếu GPU hỗ trợ (A100, L4); T4 -> --dtype float16 hoặc float32 --tp 2
+    dtype: auto                  # bfloat16 như gói nếu GPU hỗ trợ (A100, L4); không thì float32. T4: chỉ chạy được
+                                 # --dtype float32 --tp 2 (Kaggle 2×T4); vLLM từ chối float16 (quyết định 22)
     tensor_parallel_size: 1
 
 # Mô hình sinh báo cáo cho E7/E9 (luồng B). Đọc README từng repo để biết định dạng đầu vào.

@@ -1,0 +1,17 @@
+# Môi trường riêng cho CRIMSON (RULES.md quyết định 22; third_party/crimson_score_0_2_2/NGUON.md).
+# Theo pin của gói gốc (pyproject.toml @07e3331): transformers>=5.3.0, vllm>=0.18.0. config.json của mô hình chấm chỉ
+# ghi RoPE dạng rope_parameters; transformers 4.x đọc sai (vLLM cũ chạy thiếu hệ số x8, vLLM mới không nạp được).
+# transfer.check_crimson_runtime từ chối chạy nếu phiên bản thấp hơn.
+#   python -m venv /content/venv-crimson && /content/venv-crimson/bin/pip install -r requirements-crimson.txt
+#   /content/venv-crimson/bin/pip install -e . --no-deps
+#   CRIMSON_PY=/content/venv-crimson/bin/python bash scripts/gpu_queue_A.sh 7
+# Sau khi cài: pip freeze > env/requirements-crimson-lock.txt và commit file đó.
+vllm>=0.18.0
+transformers>=5.3.0
+huggingface_hub
+packaging
+pandas
+numpy
+pyarrow
+pyyaml
+tqdm

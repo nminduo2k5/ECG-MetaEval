@@ -34,8 +34,16 @@ fi
 if want 7; then
   step "7 A: GREEN, RaTEScore, CRIMSON (mô hình riêng của từng metric)"
   python scripts/11_run_metric.py --metric green ratescore
-  python scripts/14_crimson_smoke.py    # dừng hàng đợi nếu dtype của GPU này làm hỏng CRIMSON (quyết định 22)
-  python scripts/11_run_metric.py --metric crimson   # tiến trình riêng: vLLM giữ GPU tới khi thoát
+  # CRIMSON (quyết định 22) chạy trong môi trường riêng (requirements-crimson.txt: transformers>=5.3, vllm>=0.18).
+  #   GPU có bfloat16 (L4, A100): mặc định.   Kaggle 2×T4: CRIMSON_GPUS=0,1 CRIMSON_ARGS="--dtype float32 --tp 2".
+  #   Một T4: không chạy được (vLLM từ chối float16, float32 không vừa 16 GB); CRIMSONMetric báo lỗi trước khi tải mô hình.
+  CRIMSON_PY=${CRIMSON_PY:-python}
+  CRIMSON_GPUS=${CRIMSON_GPUS:-${CUDA_VISIBLE_DEVICES:-0}}
+  read -r -a CRIMSON_ARGV <<< "${CRIMSON_ARGS:-}"
+  # dừng hàng đợi nếu dtype/GPU/phiên bản này làm hỏng CRIMSON
+  CUDA_VISIBLE_DEVICES=$CRIMSON_GPUS "$CRIMSON_PY" scripts/14_crimson_smoke.py "${CRIMSON_ARGV[@]}"
+  # tiến trình riêng: vLLM giữ GPU tới khi thoát
+  CUDA_VISIBLE_DEVICES=$CRIMSON_GPUS "$CRIMSON_PY" scripts/11_run_metric.py --metric crimson "${CRIMSON_ARGV[@]}"
 fi
 
 if want 8; then

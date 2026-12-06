@@ -5,8 +5,10 @@
     python scripts/04_freeze_rules.py --commit     # kiểm tra, rồi git commit "Freeze rules 2026-12-04" + tag rules-frozen
     python scripts/04_freeze_rules.py --commit --force   # cố định dù còn mục CHẶN (ghi rõ lý do vào RULES.md)
 
-Mục CHẶN: thiếu RULES.md / dòng "đã duyệt ngày 03/12/2026"; taxonomy còn split TODO; thiếu splits dev/held-out;
-cột PTB-XL+ chưa verified; prompt gốc (prompts/rubrics/original) hoặc mã CRIMSON chép nguyên bị sửa (sha256).
+Mục CHẶN: thiếu RULES.md / dòng "đã duyệt ngày 03/12/2026"; taxonomy còn split TODO; còn mục chờ thầy quyết
+("chờ thầy", "cần thầy chốt" trong RULES.md hoặc configs/*.yaml: khi thầy quyết, thay bằng quyết định và ngày);
+thiếu splits dev/held-out; cột PTB-XL+ chưa verified; prompt gốc (prompts/rubrics/original) hoặc mã CRIMSON chép
+nguyên bị sửa (sha256).
 Mục CẢNH BÁO (được phép, nhưng ghi "giá trị tạm ... trước ngày ..." trong RULES.md): số trang AHA, revision mô
 hình, TODO trong prompt rubric.
 """
@@ -24,6 +26,7 @@ from ecgmeta.config import PATHS, ptbxl_plus_columns, taxonomy
 from ecgmeta.guard import RULES_TAG, tag_exists
 
 APPROVED = "đã duyệt ngày 03/12/2026"
+PENDING_ADVISOR = re.compile(r"chờ thầy|cần thầy chốt|thầy cần chốt", re.IGNORECASE)
 REQUIRED_SPLITS = ["dev.csv", "heldout.csv", "e7.csv", "e9.csv", "e7_swap.csv"]
 OPTIONAL_SPLITS = ["mimic_dev.csv", "mimic_heldout.csv", "e8.csv"]
 RULES_SECTIONS = ["Phạm vi", "Seed", "Taxonomy", "Ngưỡng chẩn đoán", "Dung sai", "Mức nghiêm trọng", "Trọng số",
@@ -46,6 +49,14 @@ def checks() -> tuple[list[str], list[str]]:
         n_todo = len(re.findall(r"TODO|__\b|\bchưa điền\b", txt))
         if n_todo:
             warn.append(f"RULES.md còn {n_todo} chỗ TODO/chưa điền (ghi 'giá trị tạm, sẽ thay bằng X trước ngày Y')")
+    pending = []
+    for f in [rules, *sorted((ROOT / "configs").glob("*.yaml"))]:
+        if f.exists():
+            for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+                if PENDING_ADVISOR.search(line):
+                    pending.append(f"{f.relative_to(ROOT).as_posix()}:{i}")
+    if pending:
+        block.append(f"{len(pending)} dòng còn chờ thầy quyết: " + ", ".join(pending))
     for et, spec in taxonomy()["error_types"].items():
         if str(spec.get("split_source", "")).startswith("TODO"):
             block.append(f"taxonomy.yaml: {et} còn split_source TODO (chép từ bảng 6.1 đề cương)")

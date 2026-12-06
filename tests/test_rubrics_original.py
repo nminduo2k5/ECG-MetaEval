@@ -81,11 +81,44 @@ def test_gem_items_and_notebook_aggregation():
     assert agg["LeadAssessmentCoverage"] == pytest.approx(100)  # min(15, 12) / 12
     assert agg["LeadAssessmentAccuracy"] == pytest.approx(25)  # 6 / 24
     assert agg["GroundedECGUnderstanding"] == 80 and agg["AnalysisRelevance"] == 0
-    sc, raw = R.GEMGrounded().parse_score(obj)
+    sc, raw = R.GEMGrounded().parse_score({"parse": "whole", "response": obj})
     assert sc == pytest.approx(0.5) and raw["criteria"]["DiagnosisAccuracy"] == pytest.approx(50)
     assert R.gem_aggregate({"DiagnosisAccuracy": []})["DiagnosisAccuracy"] == 0  # empty list -> 0, as the notebook
     assert R.gem_items({"DiagnosisAccuracy": [{"Score": True}]})["DiagnosisAccuracy"] is None
-    assert R.GEMGrounded().parse_score({"AnalysisRelevance": [{"Score": 1}]})[0] is None
+    assert R.GEMGrounded().parse_score({"parse": "whole", "response": {"AnalysisRelevance": [{"Score": 1}]}})[0] is None
+
+
+GEM_BASE = '{"DiagnosisAccuracy": [{"Score": 2, "Explanation": "ok"}, {"Score": 0, "Explanation": "missed"}], '
+
+
+@pytest.mark.parametrize("reply, how", [
+    (GEM_BASE + '"AnalysisRelevance": [{"Score": 1}]}', "whole"),
+    ("[" + GEM_BASE + '"AnalysisRelevance": [{"Score": 1}]}]', "whole"),               # [ {...} ] wrapper
+    ('{"Response": ' + GEM_BASE + '"AnalysisRelevance": [{"Score": 1}]}}', "whole"),  # {"Response": {...}}
+    (GEM_BASE + '"LeadAssessmentAccuracy": [{"Score": 1, "Explanation": "the "ST" segment"}]}', "per_key_da"),
+    (GEM_BASE + '"AnalysisCompleteness": [{"Score": 1, "Explanation": "a\nb"}]}', "per_key_da"),  # raw newline
+    (GEM_BASE + '"AnalysisRelevance": [{"Score": 1}]}\nNote: scores are in {0, 1, 2}', "per_key_da"),
+    ('{"DiagnosisAccuracy": [{"Score": +2, "E": null}, {"Score": 0, "E": true}]}', "per_key_da"),
+    (GEM_BASE + '"AnalysisRelevance": [{"Score": 1, "Explan', "per_key_da"),            # cut after the DA list
+    ('{"DiagnosisAccuracy": [{"Score": 2, "Explanation": "see [V1]"}, {"Score": 0, "Explanation": "x]"}]}}}',
+     "per_key_da"),                                                                     # ']' inside a string
+])
+def test_gem_reads_diagnosis_accuracy_on_its_own_like_the_notebook(reply, how):
+    """A defect elsewhere in the reply must not void DiagnosisAccuracy (GEM's notebook reads each criterion
+    separately): every reply below scores DA = 1 of 2 items > 0."""
+    m = R.GEMGrounded()
+    p = m.parse(reply)
+    sc, raw = m.parse_score(p)
+    assert (p["parse"], sc) == (how, pytest.approx(0.5)) and raw["parse"] == how
+
+
+def test_gem_without_a_readable_diagnosis_list_is_retried():
+    m = R.GEMGrounded()
+    assert m.parse("no json at all") is None
+    p = m.parse('{"AnalysisRelevance": [{"Score": 1}]}')
+    assert m.parse_score(p)[0] is None
+    p = m.parse('{"DiagnosisAccuracy": [{"Score": "2/2"}]}')  # GEM's notebook cannot read this item either
+    assert p is not None and m.parse_score(p)[0] is None
 
 
 # ---------------------------------------------------------------- #12 ECG-LLM
@@ -125,6 +158,65 @@ def test_ce_labels_are_regrouped_and_unknown_codes_dropped():
     lab, unknown = R.CEF1.labels_of({"Disease": ["AFIB", "IMI"], "form": [], "rhythm": ["XYZ", "NDT"]})
     assert lab == {"disease": {"IMI"}, "form": {"NDT"}, "rhythm": {"AFIB"}} and unknown == ["XYZ"]
     assert R.CEF1.labels_of({"disease": "IMI"}) is None and R.CEF1.labels_of("x") is None
+    # an object with none of the three groups is not a labelling ("no codes" would bias every pair of that text)
+    assert R.CEF1.labels_of({}) is None and R.CEF1.labels_of({"codes": ["IMI"]}) is None
+    assert R.CEF1.labels_of({"labels": {"disease": ["IMI"]}}) is None
+
+
+def test_deepecgtok_rejects_non_list_counts():
+    m = R.DeepECGTokJudge()
+    assert m.parse_score({"identified": ["SR"], "missed": "none", "hallucinated": "None",
+                          "reference_values": {}, "candidate_values": {}})[0] is None
+    assert m.parse_score(["SR"])[0] is None
+    sc, raw = m.parse_score({"identified": ["SR"], "missed": [], "hallucinated": None,
+                             "reference_values": {"HR": 70}, "candidate_values": {"HR": 74}})
+    assert sc == 1.0 and (raw["I"], raw["M"], raw["H"]) == (2, 0, 0)
+
+
+def _retry_requests(metric):
+    """The '|retry' requests a metric sends after an unreadable answer."""
+    if isinstance(metric, R.CEF1):
+        return metric._label_requests([C], "|retry", "Return only valid JSON.")
+    return metric._requests([C], [REF], suffix="|retry", extra_msg="Return only valid JSON with the requested keys.")
+
+
+@pytest.mark.parametrize("cls", [R.ReportScore, R.GEMGrounded, R.ECGLLMRubric, R.DeepECGTokJudge, R.CEF1])
+def test_retries_never_send_two_turns_of_the_same_role(cls):
+    """Gemma 3 chat templates (MedGemma, an E5 backbone) reject two user turns in a row: the reminder is appended
+    to the last user turn, and the first-attempt request is unchanged."""
+    m = cls()
+    (rq,) = _retry_requests(m)
+    roles = [x["role"] for x in rq.messages]
+    assert all(a != b for a, b in zip(roles, roles[1:])) and roles[-1] == "user"
+    first = (m._label_requests([C]) if isinstance(m, R.CEF1) else m._requests([C], [REF]))[0]
+    assert [x["role"] for x in first.messages] == roles
+    assert rq.messages[-1]["content"].startswith(first.messages[-1]["content"] + "\n\n")
+    assert rq.messages[:-1] == first.messages[:-1]
+
+
+def test_ecgjudge_retry_keeps_one_user_turn():
+    from ecgmeta.judges.ecgjudge import ECGJudge
+
+    j = ECGJudge.__new__(ECGJudge)
+    j.temperature, j.max_tokens, j.seed = 0.0, 512, 0
+    rq = j._req("k", "prompt", None, retry=True)
+    assert [x["role"] for x in rq.messages] == ["user"] and rq.messages[0]["content"].startswith("prompt\n\n")
+
+
+def test_structured_output_none_refuses_json_mode():
+    """'none' would silently drop Report Score's original JSON mode while the cache key and log still say it was
+    sent."""
+    from ecgmeta.judges.client import LLMClient
+
+    cl = LLMClient.__new__(LLMClient)
+    cl.structured_output = "none"
+    (rq,) = R.ReportScore()._requests([C], [REF])
+    with pytest.raises(ValueError, match="structured_output 'none'"):
+        cl.check_requests([rq])
+    cl.check_requests(R.GEMGrounded()._requests([C], [REF]))  # plain requests are fine
+    cl.structured_output = "response_format"
+    cl.check_requests([rq])
+    assert cl.structured_mode(rq) == "json_object"
 
 
 def test_reconstructions_are_labelled_and_originals_are_not():
@@ -187,20 +279,55 @@ def test_crimson_metric_scores_and_keeps_unparsable_answers():
                           "predicted_findings": [{"id": "P1", "clinical_significance": "urgent"}],
                           "matched_findings": [{"ref_id": "R1", "pred_id": "P1"}],
                           "errors": {"false_findings": [], "missing_findings": [], "attribute_errors": []}})
-    m = T.CRIMSONMetric(dtype="float16")
+    m = T.CRIMSONMetric(dtype="float32", tensor_parallel_size=2)
     m._scorer = _scorer([perfect, "no json here"])
     good, bad = m.score_batch([C, C], [REF, REF])
     assert good.score == 1.0 and good.raw["response"] == perfect and good.raw["error_counts"]["false_findings"] == 0
     assert bad.score is None and bad.raw["response"] == "no json here" and "error" in bad.raw
-    assert good.meta["dtype"] == "float16"
+    assert good.meta["dtype"] == "float32"
 
 
-def test_crimson_config_records_the_dtype_deviation():
-    cfg = T.CRIMSONMetric(dtype="float16").config()
-    assert cfg["dtype"] == "float16" and cfg["dtype_upstream"] == "bfloat16" and cfg["include_guidelines"] is False
+def test_crimson_config_records_the_dtype_deviation_and_versions():
+    cfg = T.CRIMSONMetric(dtype="float32", tensor_parallel_size=2).config()
+    assert cfg["dtype"] == "float32" and cfg["dtype_upstream"] == "bfloat16" and cfg["include_guidelines"] is False
+    assert cfg["tensor_parallel_size"] == 2 and set(cfg["versions"]) == {"transformers", "vllm", "torch"}
     assert cfg["revision"] == models()["transfer_metrics"]["crimson"]["revision"]
     assert T.CRIMSONMetric(dtype="bfloat16").config()["dtype"] == "bfloat16"
     assert T.vllm_dtype("float32") == "float32"
+
+
+T4 = ("Tesla T4", 14.6, (7, 5))
+L4 = ("NVIDIA L4", 22.0, (8, 9))
+GOOD_VERSIONS = {"transformers": "5.5.1", "vllm": "0.20.0", "torch": "2.10.0"}
+
+
+@pytest.mark.parametrize("dtype, tp, gpus, versions, problem", [
+    ("bfloat16", 1, [L4], GOOD_VERSIONS, None),                    # the package's own setup
+    ("float32", 2, [T4, T4], GOOD_VERSIONS, None),                 # Kaggle 2xT4
+    ("float32", 1, [L4], GOOD_VERSIONS, None),
+    ("float32", 1, [T4], GOOD_VERSIONS, "float32 needs"),          # ~14.5 GiB of weights on one 16 GB T4
+    ("float16", 1, [T4], GOOD_VERSIONS, "float16"),                # vLLM refuses float16 for gemma3_text
+    ("bfloat16", 1, [T4], GOOD_VERSIONS, "compute capability"),
+    ("float32", 2, [T4], GOOD_VERSIONS, "visible GPUs"),
+    ("bfloat16", 1, [L4], {**GOOD_VERSIONS, "transformers": "4.57.1"}, "transformers"),  # RoPE x8 lost or crash
+    ("bfloat16", 1, [L4], {**GOOD_VERSIONS, "vllm": "0.11.2"}, "vllm"),
+    ("bfloat16", 1, [L4], {**GOOD_VERSIONS, "vllm": None}, "vllm"),
+])
+def test_crimson_refuses_setups_that_cannot_run_like_the_package(dtype, tp, gpus, versions, problem):
+    bad = T.check_crimson_runtime(dtype, tp, versions=versions, gpus=gpus)
+    if problem is None:
+        assert bad == []
+    else:
+        assert len(bad) == 1 and problem in bad[0]
+
+
+def test_crimson_auto_dtype_is_never_float16(monkeypatch):
+    import types
+
+    for cc, want in (((7, 5), "float32"), ((8, 0), "bfloat16")):
+        cuda = types.SimpleNamespace(is_available=lambda: True, get_device_capability=lambda i, cc=cc: cc)
+        monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+        assert T.vllm_dtype("auto") == want
 
 
 # ---------------------------------------------------------------- wiring

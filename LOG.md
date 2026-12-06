@@ -71,6 +71,33 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
     - cách đọc trục ở đúng −30° / 90°;
     - nguồn cho PR và nhịp tim. Đề xuất tải thêm hướng dẫn nhịp chậm ACC/AHA/HRS 2018 và hướng dẫn nhịp nhanh trên thất ACC/AHA/HRS 2015 vào `refs/aha_ecg/`.
 
+- **Chế độ theo lô cho mô hình sinh báo cáo (commit ca550e7)**: mô hình chạy mã suy luận riêng (`adapter: command`) được nạp một lần cho mọi ECG còn thiếu; mỗi báo cáo xong được ghi log ngay; chạy lại thì làm tiếp phần còn lại.
+- **Đọc đề cương, điền taxonomy (tối 06/12)**:
+  - File "Đề cương nghiên cứu ECG-MetaEval (2).docx". Trích toàn văn, kể cả 28 content control của Google Docs mà python-docx bỏ qua (trong đó có H8 "Kendall τ ≥ 0,6", cột "Ví dụ" của Bảng 13 và các ví dụ L0/L1/L2).
+  - `configs/taxonomy.yaml` và RULES.md mục 3 chép từ Bảng 13 (mục 6.1):
+    - mức nghiêm trọng của cả 13 loại đã khớp từ trước;
+    - cột dev/held-out: bản tạm của code xếp ngược 4 loại. Đã sửa: `bbb_swap`, `fabrication` → dev; `avb_grade`, `negation` → held-out;
+    - đề cương tự ghi cách xếp `omission`, `certainty`, `hr` là đề xuất của bản đề cương, "cần chốt trước mốc cố định quy tắc";
+    - cột thứ tự thay thế (E3) đề cương không nêu giá trị: giữ đề xuất của code, chờ thầy duyệt.
+  - Đổi cột này không vi phạm quy tắc vàng 2: chưa có bước chỉnh nào dùng nó (chưa có `splits/dev_tuning.csv`, chưa chạy judge; các chỉnh sửa ở pilot không phụ thuộc loại lỗi).
+  - Chạy lại pilot. 4 tệp đầu ra giống hệt bản trước, trừ cột `error_split` ở đúng 4 loại: 156/495 bộ ba, 4.183/16.161 cặp cấu trúc, 52/165 bộ ba chờ LLM; L0 không đổi. Bản cũ ở `ecgerr/archive/20261206-124903/`. Bảng E1 chỉ đổi cột `error_split`.
+  - `04_freeze_rules.py` hết mục chặn về taxonomy. Thêm mục chặn mới: RULES.md hoặc `configs/*.yaml` còn dòng "chờ thầy" / "cần thầy chốt" (hiện 19 dòng). Chưa gắn tag.
+- **Sửa theo review commit cfe1e03** (workflow 8 agent, mỗi phát hiện có agent phản biện; 11 phát hiện được xác nhận, 2 bị bác bỏ):
+  - CRIMSON không chạy được trên T4 với cấu hình cũ:
+    - `dtype: auto` chọn float16, mà vLLM ≥ 0.10.2 từ chối float16 với `gemma3_text`; float32 thì không vừa một T4. Nay `auto` chọn float32 khi GPU không có bfloat16. `check_crimson_runtime` từ chối float16, float32 thiếu bộ nhớ, và `--tp` lớn hơn số GPU, trước khi tải mô hình.
+    - Mô hình cần transformers ≥ 5.3 (RoPE lưu dạng `rope_parameters`). Với transformers 4.x, vLLM cũ chạy thiếu hệ số ×8 mà không báo lỗi. Nay kiểm phiên bản theo pin của gói (transformers ≥ 5.3.0, vllm ≥ 0.18.0) và ghi phiên bản vào config.
+    - Thêm `requirements-crimson.txt` (môi trường riêng) và các biến `CRIMSON_PY`, `CRIMSON_GPUS`, `CRIMSON_ARGS` cho bước 7 của `gpu_queue_A.sh`.
+    - Smoke test: chỉ 6 cặp cố định là không được hỏng; cặp dev cho phép tối đa 5% câu không đọc được, như gói gốc coi vài câu hỏng là bình thường.
+  - Hỏi lại khi JSON hỏng: lời nhắc được nối vào lượt user cuối, không thêm lượt user thứ hai. Gemma 3 (MedGemma) từ chối hai lượt user liền nhau, nên trước đây mọi lần hỏi lại trên MedGemma đều lỗi.
+  - GEM: khi cả câu trả lời không phải JSON hợp lệ, đọc riêng danh sách DiagnosisAccuracy, như notebook gốc đọc từng tiêu chí.
+  - CE-F1: dict không có nhóm nào không còn được tính là "không có mã". DeepECG-Tok: `"missed": "none"` không còn bị đếm theo số ký tự.
+  - `structured_output: none` báo lỗi khi lời gọi cần JSON mode hay schema. Log ghi ràng buộc thật sự đã gửi.
+  - Prompt ECG-LLM: dấu nháy U+2019 đổi thành ASCII (HTML arXiv hiển thị sai; PDF là nháy thẳng), cập nhật sha256.
+  - Tài liệu: RULES.md mục 11 (định nghĩa "không đọc được" của từng rubric), quyết định 21 (cách đọc và nguồn gốc prompt/notebook GEM), quyết định 22; `SOURCES.md`; `NGUON.md`.
+  - Hai phát hiện bị bác bỏ: test "giống bản gốc" của Report Score/GEM, và test định tuyến tham số của `11_run_metric.py`.
+  - Kết quả `pytest`: 114 qua, 1 bỏ qua.
+- **Còn chạy**: workflow đối chiếu toàn bộ đề cương với code; hai workflow nghiên cứu mô hình sinh báo cáo và hạ tầng Colab/Kaggle.
+
 ## 04/12/2026
 
 - **Đã làm**:

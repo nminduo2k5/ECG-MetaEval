@@ -22,7 +22,7 @@ from ..io_utils import pair_key
 from ..metrics.base import Metric, ScoreResult, register
 from . import schemas
 from .aggregate import aggregate, measurement_errors
-from .client import LLMClient, Request, client_for, parse_json, run_collect
+from .client import LLMClient, Request, client_for, parse_json, run_collect, with_reminder
 from .prompts import fill, prompt_hash
 
 AGENTS = ["a1_extract", "a2_rhythm", "a3_measure", "a4_conduction", "a5_ischemia", "a6_consistency"]
@@ -90,8 +90,8 @@ class _JudgeBase(Metric):
     def _req(self, key: str, prompt: str, schema: dict | None, retry: bool = False, seed: int | None = None,
              temperature: float | None = None) -> Request:
         msgs = [{"role": "user", "content": prompt}]
-        if retry:
-            msgs.append({"role": "user", "content": "Your previous answer was not valid JSON. Return only valid JSON."})
+        if retry:  # same turn, not a new one (with_reminder)
+            msgs = with_reminder(msgs, "Your previous answer was not valid JSON. Return only valid JSON.")
         return Request(key=key + ("|retry" if retry else ""), messages=msgs,
                        temperature=self.temperature if temperature is None else temperature,
                        max_tokens=self.max_tokens, seed=self.seed if seed is None else seed, json_schema=schema)

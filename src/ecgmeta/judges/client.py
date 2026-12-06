@@ -43,6 +43,17 @@ class Request:
         return f"{self.key}#{text_key(payload)[:12]}"
 
 
+def with_reminder(messages: list[dict[str, str]], reminder: str) -> list[dict[str, str]]:
+    """Retry prompt: the reminder is appended to the last user turn instead of being sent as a new turn. Some chat
+    templates (Gemma 3, i.e. MedGemma) reject two user turns in a row ("Conversation roles must alternate"), so a new
+    turn would make every retry fail on those backbones only."""
+    out = [dict(m) for m in messages]
+    if not out or out[-1].get("role") != "user":
+        raise ValueError("retry prompt: the last message must be a user turn")
+    out[-1]["content"] = f"{out[-1]['content']}\n\n{reminder}"
+    return out
+
+
 @dataclass
 class Response:
     key: str
@@ -79,6 +90,21 @@ class LLMClient:
             self.model = lst.data[0].id
         return self.model
 
+    def structured_mode(self, req: Request) -> str:
+        """What is actually sent to constrain the output: guided_json | json_schema | json_object | none."""
+        if req.json_schema is not None:
+            return "guided_json" if self.structured_output == "guided_json" else "json_schema"
+        return "json_object" if req.json_mode else "none"
+
+    def check_requests(self, reqs: list[Request]) -> None:
+        """structured_output 'none' would silently drop a JSON schema or JSON mode that a request asks for (Report
+        Score's original call uses JSON mode), while the cache key and the log still say it was sent."""
+        if self.structured_output == "none":
+            n = sum(r.json_schema is not None or r.json_mode for r in reqs)
+            if n:
+                raise ValueError(f"structured_output 'none' cannot send the JSON schema / JSON mode of {n} requests; "
+                                 "use response_format or guided_json (configs/models.yaml vllm_defaults)")
+
     async def _one(self, req: Request, sem: asyncio.Semaphore) -> Response:
         model = await self._resolve_model()
         kwargs: dict[str, Any] = dict(model=model, messages=req.messages, temperature=req.temperature,
@@ -92,7 +118,7 @@ class LLMClient:
             else:
                 kwargs["response_format"] = {"type": "json_schema",
                                              "json_schema": {"name": "output", "schema": req.json_schema}}
-        elif req.json_mode and self.structured_output != "none":
+        elif req.json_mode and self.structured_output != "none":  # 'none' + json_mode: refused by check_requests
             kwargs["response_format"] = {"type": "json_object"}
         if extra:
             kwargs["extra_body"] = extra
@@ -129,6 +155,7 @@ class LLMClient:
                     "key": resp.key, "ckey": rq.ckey, "model": self.model, "base_url": self.base_url,
                     "messages": rq.messages, "temperature": rq.temperature, "max_tokens": rq.max_tokens,
                     "seed": rq.seed, "json_schema": rq.json_schema is not None, "json_mode": rq.json_mode,
+                    "structured": self.structured_mode(rq),
                     "output": resp.text, "ok": resp.ok, "error": resp.error,
                     "prompt_tokens": resp.prompt_tokens, "completion_tokens": resp.completion_tokens,
                     "latency_s": round(resp.latency_s, 4), "finish_reason": resp.finish_reason, "meta": resp.meta,
@@ -144,6 +171,7 @@ class LLMClient:
     def run(self, reqs: list[Request], log_dir: Path | None = None, desc: str = "llm",
             skip_done: bool = True) -> tuple[list[Response], Path | None]:
         """Run requests; responses already logged in log_dir (same key, ok) are skipped."""
+        self.check_requests(reqs)
         done: set[str] = set()
         if log_dir is not None and skip_done:
             done = {r.get("ckey") for r in read_jsonl_dir(log_dir) if r.get("ok")}

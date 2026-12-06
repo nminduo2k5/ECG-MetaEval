@@ -85,8 +85,9 @@ def main() -> None:
     ap.add_argument("--no-r-as-cpos", action="store_true", help="bỏ cặp phụ (C+ = R) để tiết kiệm GPU")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--chunk", type=int, default=2000)
-    ap.add_argument("--dtype", choices=["auto", "bfloat16", "float16", "float32"], default=None,
-                    help="metric tự nạp mô hình bằng vLLM (CRIMSON): auto = bfloat16 nếu GPU hỗ trợ, không thì float16")
+    ap.add_argument("--dtype", choices=["auto", "bfloat16", "float32"], default=None,
+                    help="metric tự nạp mô hình bằng vLLM (CRIMSON): auto = bfloat16 nếu GPU hỗ trợ, không thì float32 "
+                         "(T4: cần --tp 2). vLLM từ chối float16 với mô hình của CRIMSON")
     ap.add_argument("--tp", type=int, default=None, help="tensor parallel cho các metric đó (Kaggle 2×T4: 2)")
     a = ap.parse_args()
 

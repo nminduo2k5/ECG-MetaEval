@@ -1,120 +1,182 @@
-# Taxonomy 13 loại lỗi (đề cương mục 6.1).
+# Taxonomy 13 loại lỗi: chép từ Bảng 13 của đề cương (mục 6.1, "Taxonomy lỗi"),
+# file "Đề cương nghiên cứu ECG-MetaEval (2).docx", đọc ngày 06/12/2026.
 #
-# QUAN TRỌNG (trước khi commit RULES.md ngày 04/12):
-#   Cột `split` của 3 loại đã được đề cương xếp: omission -> dev, certainty -> heldout, hr -> dev.
-#   10 loại còn lại ở đây là ĐỀ XUẤT TẠM của code. Phải chép nguyên từ bảng 6.1 của đề cương
-#   rồi đổi `split_source` thành "đề cương 6.1". Script scripts/04_freeze_rules.py sẽ từ chối
-#   đóng băng nếu còn split_source: TODO.
-#   Tương tự cho `severity` (mức nghiêm trọng mặc định của lỗi chẩn đoán).
+# Chép nguyên từ đề cương: group_vi (Nhóm), name_vi (Loại lỗi), how_vi (Cách cài), example (Ví dụ),
+#   severity (Mức nghiêm trọng) và split (Tập).
+#   - Đề cương ghi: "Draft chưa xếp ba loại (bỏ sót, mức độ chắc chắn, sai nhịp tim) vào dev hay held-out.
+#     Cách xếp ở cột cuối là đề xuất của bản này và cần chốt trước mốc cố định quy tắc."
+#     Ba loại đó ghi split_source "... đề cương đề xuất, cần thầy chốt".
+#   - Lỗi số đo: đề cương ghi "Theo ba mức" -> severity: by_level; mức theo L0/L1/L2 (Bảng 14) nằm trong
+#     thresholds.yaml (level_severity).
+# Do code đề xuất (đề cương không nêu giá trị):
+#   - severity_alt: thứ tự mức nghiêm trọng thay thế cho phân tích độ nhạy của E3. Đề cương mục 6.1 chỉ ghi
+#     "Một thứ tự mức nghiêm trọng thay thế được dùng làm phân tích độ nhạy". Cần thầy duyệt (RULES.md mục 3).
+#   - family, fields và mục transforms bên dưới (cặp thay thế cụ thể).
+# scripts/04_freeze_rules.py từ chối đóng băng nếu còn split_source: TODO.
 #
 # severity: critical | significant | minor. Lỗi số đo: severity theo L-mức (thresholds.yaml).
-# severity_alt: thứ tự mức nghiêm trọng thay thế cho phân tích bền vững của E3.
 
 error_types:
   rhythm_sub:
+    group_vi: Nhịp
     name_vi: Thay nhịp
+    how_vi: Đổi mã nhịp
+    example: 'SR → AFIB'
     family: diagnostic
     split: dev
-    split_source: TODO
+    split_source: "đề cương 6.1, Bảng 13"
     severity: critical
     severity_alt: significant
-    severity_source: TODO
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
   bbb_swap:
+    group_vi: Dẫn truyền
     name_vi: Sai block nhánh
+    how_vi: Đổi mã
+    example: 'CLBBB ↔ CRBBB'
     family: diagnostic
-    split: heldout
-    split_source: TODO
+    split: dev
+    split_source: "đề cương 6.1, Bảng 13"
     severity: significant
     severity_alt: significant
-    severity_source: TODO
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
   avb_grade:
-    name_vi: Sai mức block AV
-    family: diagnostic
-    split: dev
-    split_source: TODO
-    severity: critical
-    severity_alt: critical
-    severity_source: TODO
-  mi_location:
-    name_vi: Sai vùng nhồi máu
+    group_vi: Dẫn truyền
+    name_vi: Sai mức block nhĩ thất
+    how_vi: Đổi mã
+    example: '1AVB → 3AVB'
     family: diagnostic
     split: heldout
-    split_source: TODO
+    split_source: "đề cương 6.1, Bảng 13"
+    severity: critical
+    severity_alt: critical
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+  mi_location:
+    group_vi: Thiếu máu, nhồi máu
+    name_vi: Sai vùng
+    how_vi: Đổi mã vị trí
+    example: 'IMI ↔ AMI'
+    family: diagnostic
+    split: heldout
+    split_source: "đề cương 6.1, Bảng 13"
     severity: significant
     severity_alt: minor
-    severity_source: TODO
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
   omission:
+    group_vi: Thiếu máu, nhồi máu
     name_vi: Bỏ sót
+    how_vi: Xóa mã
+    example: 'Bỏ IMI'
     family: diagnostic
     split: dev
-    split_source: "đề cương 6.1 (đề xuất xếp dev)"
+    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất, cần thầy chốt)"
     severity: critical
     severity_alt: significant
-    severity_source: TODO
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
   fabrication:
+    group_vi: Chung
     name_vi: Bịa
-    family: diagnostic
-    split: heldout
-    split_source: TODO
-    severity: significant
-    severity_alt: critical
-    severity_source: TODO
-  negation:
-    name_vi: Phủ định
+    how_vi: Thêm mã không có
+    example: 'Thêm LVH'
     family: diagnostic
     split: dev
-    split_source: TODO
-    severity: critical
+    split_source: "đề cương 6.1, Bảng 13"
+    severity: significant
     severity_alt: critical
-    severity_source: TODO
-  certainty:
-    name_vi: Mức độ chắc chắn
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+  negation:
+    group_vi: Chung
+    name_vi: Phủ định
+    how_vi: Đảo khẳng định
+    example: '"có" → "không có" ST chênh'
     family: diagnostic
     split: heldout
-    split_source: "đề cương 6.1 (đề xuất xếp held-out)"
+    split_source: "đề cương 6.1, Bảng 13"
+    severity: critical
+    severity_alt: critical
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
+  certainty:
+    group_vi: Chung
+    name_vi: Mức độ chắc chắn
+    how_vi: Đổi likelihood
+    example: '"chắc chắn" → "có thể"'
+    family: diagnostic
+    split: heldout
+    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất, cần thầy chốt)"
     severity: minor
     severity_alt: minor
-    severity_source: TODO
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
   interval:
-    name_vi: Sai QRS, PR
+    group_vi: Số đo
+    name_vi: Sai khoảng QRS, PR
+    how_vi: Cộng sai lệch
+    example: 'QRS 96 → 136 ms'
     family: measurement
     fields: [QRS, PR]
     split: dev
-    split_source: TODO
+    split_source: "đề cương 6.1, Bảng 13"
     severity: by_level
     severity_alt: by_level
+    severity_source: "đề cương 6.1, Bảng 13 (theo ba mức, Bảng 14)"
+    severity_alt_source: "đề cương 6.1, Bảng 13 (theo ba mức)"
   qtc:
+    group_vi: Số đo
     name_vi: Sai QTc
+    how_vi: Cộng sai lệch
+    example: 'QTc 420 → 510 ms'
     family: measurement
     fields: [QTc]
     split: heldout
-    split_source: TODO
+    split_source: "đề cương 6.1, Bảng 13"
     severity: by_level
     severity_alt: by_level
+    severity_source: "đề cương 6.1, Bảng 13 (theo ba mức, Bảng 14)"
+    severity_alt_source: "đề cương 6.1, Bảng 13 (theo ba mức)"
   axis:
+    group_vi: Số đo
     name_vi: Sai trục
+    how_vi: Xoay trục
+    example: '+45° → −45°'
     family: measurement
     fields: [AXIS]
     split: heldout
-    split_source: TODO
+    split_source: "đề cương 6.1, Bảng 13"
     severity: by_level
     severity_alt: by_level
+    severity_source: "đề cương 6.1, Bảng 13 (theo ba mức, Bảng 14)"
+    severity_alt_source: "đề cương 6.1, Bảng 13 (theo ba mức)"
   hr:
+    group_vi: Số đo
     name_vi: Sai nhịp tim
+    how_vi: Cộng sai lệch
+    example: '72 → 110 bpm'
     family: measurement
     fields: [HR]
     split: dev
-    split_source: "đề cương 6.1 (đề xuất xếp dev)"
+    split_source: "đề cương 6.1, Bảng 13 (đề cương đề xuất, cần thầy chốt)"
     severity: by_level
     severity_alt: by_level
+    severity_source: "đề cương 6.1, Bảng 13 (theo ba mức, Bảng 14)"
+    severity_alt_source: "đề cương 6.1, Bảng 13 (theo ba mức)"
   contradiction:
+    group_vi: Nhất quán
     name_vi: Mâu thuẫn nội tại
+    how_vi: Đổi một trường, cố ý không đổi trường phụ thuộc
+    example: 'AFIB kèm "PR 160 ms"'
     family: consistency
     split: heldout
-    split_source: TODO
+    split_source: "đề cương 6.1, Bảng 13"
     severity: significant
     severity_alt: minor
-    severity_source: TODO
+    severity_source: "đề cương 6.1, Bảng 13"
+    severity_alt_source: "đề xuất của code, chờ thầy duyệt"
 
 # Cặp thay thế cho từng phép biến đổi chẩn đoán (mục 5.2).
 transforms:

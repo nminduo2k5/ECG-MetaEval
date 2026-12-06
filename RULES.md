@@ -53,25 +53,33 @@ Các file chia dữ liệu nằm trong `splits/`, do `scripts/03_make_splits.py`
 
 ## 3. Taxonomy 13 loại lỗi
 
-Cột dev/held-out chép từ bảng mục 6.1 của đề cương. Đề cương tự xếp ba loại: bỏ sót → dev, mức độ chắc chắn → held-out, sai nhịp tim → dev.
+Chép từ Bảng 13 của đề cương (mục 6.1, "Taxonomy lỗi"; file "Đề cương nghiên cứu ECG-MetaEval (2).docx", đọc ngày 06/12/2026). Năm cột đầu, cột mức nghiêm trọng và cột dev/held-out là nguyên văn đề cương. `configs/taxonomy.yaml` giữ đúng các giá trị này (`split_source`, `severity_source` = "đề cương 6.1, Bảng 13").
 
-| Loại lỗi | Mã | Họ | Dev / held-out | Mức nghiêm trọng | Thứ tự thay thế (E3) |
-|---|---|---|---|---|---|
-| Thay nhịp | `rhythm_sub` | chẩn đoán | dev | critical | significant |
-| Sai block nhánh | `bbb_swap` | chẩn đoán | held-out | significant | significant |
-| Sai mức block AV | `avb_grade` | chẩn đoán | dev | critical | critical |
-| Sai vùng nhồi máu | `mi_location` | chẩn đoán | held-out | significant | minor |
-| Bỏ sót | `omission` | chẩn đoán | **dev** (đề cương) | critical | significant |
-| Bịa | `fabrication` | chẩn đoán | held-out | significant | critical |
-| Phủ định | `negation` | chẩn đoán | dev | critical | critical |
-| Mức độ chắc chắn | `certainty` | chẩn đoán | **held-out** (đề cương) | minor | minor |
-| Sai QRS, PR | `interval` | số đo | dev | theo L-mức | theo L-mức |
-| Sai QTc | `qtc` | số đo | held-out | theo L-mức | theo L-mức |
-| Sai trục | `axis` | số đo | held-out | theo L-mức | theo L-mức |
-| Sai nhịp tim | `hr` | số đo | **dev** (đề cương) | theo L-mức | theo L-mức |
-| Mâu thuẫn nội tại | `contradiction` | nhất quán | held-out | significant | minor |
+| Nhóm | Loại lỗi | Mã | Cách cài | Ví dụ | Mức nghiêm trọng | Tập | Thứ tự thay thế (E3), do code đề xuất |
+|---|---|---|---|---|---|---|---|
+| Nhịp | Thay nhịp | `rhythm_sub` | Đổi mã nhịp | SR → AFIB | critical | dev | significant |
+| Dẫn truyền | Sai block nhánh | `bbb_swap` | Đổi mã | CLBBB ↔ CRBBB | significant | dev | significant |
+| Dẫn truyền | Sai mức block nhĩ thất | `avb_grade` | Đổi mã | 1AVB → 3AVB | critical | held-out | critical |
+| Thiếu máu, nhồi máu | Sai vùng | `mi_location` | Đổi mã vị trí | IMI ↔ AMI | significant | held-out | minor |
+| Thiếu máu, nhồi máu | Bỏ sót | `omission` | Xóa mã | Bỏ IMI | critical | **dev** ¹ | significant |
+| Chung | Bịa | `fabrication` | Thêm mã không có | Thêm LVH | significant | dev | critical |
+| Chung | Phủ định | `negation` | Đảo khẳng định | "có" → "không có" ST chênh | critical | held-out | critical |
+| Chung | Mức độ chắc chắn | `certainty` | Đổi likelihood | "chắc chắn" → "có thể" | minor | **held-out** ¹ | minor |
+| Số đo | Sai khoảng QRS, PR | `interval` | Cộng sai lệch | QRS 96 → 136 ms | theo ba mức | dev | theo ba mức |
+| Số đo | Sai QTc | `qtc` | Cộng sai lệch | QTc 420 → 510 ms | theo ba mức | held-out | theo ba mức |
+| Số đo | Sai trục | `axis` | Xoay trục | +45° → −45° | theo ba mức | held-out | theo ba mức |
+| Số đo | Sai nhịp tim | `hr` | Cộng sai lệch | 72 → 110 bpm | theo ba mức | **dev** ¹ | theo ba mức |
+| Nhất quán | Mâu thuẫn nội tại | `contradiction` | Đổi một trường, cố ý không đổi trường phụ thuộc | AFIB kèm "PR 160 ms" | significant | held-out | minor |
 
-> **Giá trị tạm, sẽ thay trước khi gắn tag (04/12).** Cột dev/held-out và mức nghiêm trọng của 10 loại không in đậm hiện là đề xuất của code. Phải chép nguyên bảng 6.1 của đề cương vào `configs/taxonomy.yaml` (đổi `split_source` thành "đề cương 6.1") rồi sửa bảng này cho khớp. `scripts/04_freeze_rules.py` sẽ không cho gắn tag khi còn `split_source: TODO`.
+Dev: 6 loại (`rhythm_sub`, `bbb_swap`, `omission`, `fabrication`, `interval`, `hr`). Held-out: 7 loại.
+
+¹ Đề cương ghi ngay dưới bảng: "Draft chưa xếp ba loại (bỏ sót, mức độ chắc chắn, sai nhịp tim) vào dev hay held-out. Cách xếp ở cột cuối là đề xuất của bản này và cần chốt trước mốc cố định quy tắc." **Thầy cần chốt ba ô này trước khi gắn tag.**
+
+Ghi chú:
+
+- "Theo ba mức" của lỗi số đo: mức nghiêm trọng theo L0/L1/L2 (Bảng 14 của đề cương), quy đổi ở mục 6.
+- Cột thứ tự thay thế: đề cương mục 6.1 chỉ ghi "Một thứ tự mức nghiêm trọng thay thế được dùng làm phân tích độ nhạy", không nêu giá trị. Cột này là đề xuất của code (`severity_alt` trong `configs/taxonomy.yaml`), **chờ thầy duyệt**.
+- Sửa ngày 06/12/2026, trước tag: bản code tạm trước đó xếp ngược 4 loại so với đề cương (`bbb_swap`, `fabrication` ở held-out; `avb_grade`, `negation` ở dev). Mức nghiêm trọng của cả 13 loại đã khớp đề cương từ trước. Chưa có bước chỉnh nào dùng cột này: chưa có `splits/dev_tuning.csv`, chưa chạy judge nào, và mọi chỉnh sửa ở đợt chạy thử không phụ thuộc loại lỗi (LOG.md 04/12). Đợt chạy thử được sinh lại để cột `error_split` khớp bảng trên (LOG.md 06/12).
 
 Phép biến đổi của từng loại (cặp thay thế, mã được bịa, mã được phủ định, nhóm likelihood) nằm trong `configs/taxonomy.yaml`, mục `transforms`.
 
@@ -307,6 +315,14 @@ Mọi lần gọi judge dùng temperature 0, trừ đối chứng cùng ngân s�
 - ECGJudge và các judge đơn dùng JSON schema (structured output).
 - Rubric dùng prompt gốc gọi giống bản gốc. Report Score dùng JSON mode như `eval_report.py`. GEM và ECG-LLM không ép định dạng; code đọc JSON từ câu trả lời (GEM nhận cả dict kiểu Python vì prompt của GEM in mẫu bằng nháy đơn).
 - Câu trả lời không đọc được thì hỏi lại một lần. Bản gốc không hỏi lại: đây là phần thêm của ta.
+  - Lời nhắc ("Return only valid JSON…") được nối vào cuối lượt `user` cuối cùng, không gửi thành lượt mới (`with_reminder` trong `src/ecgmeta/judges/client.py`). Lý do: chat template Gemma 3 (MedGemma, một backbone E5) từ chối hai lượt `user` liền nhau, nên trước ngày 06/12 mọi lần hỏi lại trên MedGemma đều lỗi, còn trên Qwen thì không. Lần gọi đầu không đổi.
+  - "Không đọc được" của từng rubric:
+    - Report Score: không phải dict khác rỗng; một khía cạnh không phải dict; `Score` không phải số (chấp nhận chuỗi số như "8"), là bool hoặc NaN, hoặc nằm ngoài thang 0–10 của prompt. Tên khóa không phân biệt hoa thường và khoảng trắng. `compute_score` của bản gốc không kiểm gì: với các câu này nó sẽ báo lỗi (KeyError/TypeError/JSONDecodeError) hoặc lấy trung bình cả giá trị ngoài thang.
+    - GEM: không đọc được danh sách DiagnosisAccuracy, hoặc có mục mà `Score` không phải số. Nếu cả câu trả lời không phải JSON hay dict Python hợp lệ, code đọc riêng danh sách DiagnosisAccuracy như notebook của GEM đọc từng tiêu chí (quyết định 21).
+    - ECG-LLM: thiếu một trong ba điểm, hoặc điểm không phải số trong thang 0–2.
+    - DeepECG-Tok (tái tạo): `identified`, `missed`, `hallucinated` không phải danh sách (vd. `"missed": "none"`), hoặc `reference_values`/`candidate_values` không phải dict.
+    - CE-F1 (tái tạo): không có khóa nào trong ba nhóm disease/form/rhythm, hoặc giá trị của một nhóm không phải danh sách.
+- `structured_output: none` (`configs/models.yaml`) không được dùng cho lần gọi cần JSON schema hay JSON mode: code báo lỗi thay vì lặng lẽ bỏ ràng buộc đó (`LLMClient.check_requests`). Mỗi dòng log ghi ràng buộc thật sự đã gửi (`structured`).
 
 > **Giá trị tạm:** `revision` của mọi mô hình. Sẽ điền commit hash Hugging Face trước lần chạy đầu tiên của từng mô hình.
 
@@ -406,7 +422,7 @@ Các quyết định này cố định cùng file quy tắc.
    - Agent 5 xử lý thiếu máu, nhồi máu và **mọi hình thái còn lại** (phì đại, ST-T…).
    - Agent 6 kiểm tra mâu thuẫn nội tại, chỉ trên ứng viên.
    - Lỗi trùng nhau (cùng loại, cùng mã/trường) chỉ tính một lần.
-8. **Rubric LLM không đọc được** (JSON hỏng sau 1 lần thử lại) cho điểm rỗng. Cặp đó bị loại khỏi D_p của metric ấy, và tỷ lệ hỏng được báo cáo. Riêng ECGJudge, theo kế hoạch, tính như "không phát hiện lỗi".
+8. **Rubric LLM không đọc được** (JSON hỏng, hoặc điểm không phải số trong thang của prompt, sau 1 lần thử lại; định nghĩa từng rubric ở mục 11) cho điểm rỗng. Cặp đó bị loại khỏi D_p của metric ấy, và tỷ lệ hỏng được báo cáo. Riêng ECGJudge, theo kế hoạch, tính như "không phát hiện lỗi".
 9. **DeepECG-Tok tái tạo** giữ dung sai riêng của bài gốc (HR ±5 bpm, PR/QT ±20 ms), không dùng dung sai ở mục 5.
 10. **E8**:
     - Mặc định chỉ so sánh chẩn đoán (`include_measurements: false`), vì báo cáo gốc tiếng Đức hiếm khi có số đo; nhờ vậy hai tham chiếu đúng là "cùng nội dung".
@@ -474,6 +490,13 @@ Các quyết định này cố định cùng file quy tắc.
       - LeadAssessmentCoverage, LeadAssessmentAccuracy chấm phân tích từng chuyển đạo, mà báo cáo PTB-XL không có phần này;
       - GroundedECGUnderstanding, EvidenceBasedReasoning, RealisticDiagnosticProcess chấm cách lập luận của bản sinh, không so với tham chiếu.
     - Vẫn gửi nguyên prompt 8 tiêu chí để mô hình chấm trong cùng ngữ cảnh như bản gốc. Cả 8 tiêu chí, gộp như notebook, được lưu trong `raw` để phân tích phụ.
+    - **Đọc câu trả lời** (sửa ngày 06/12 theo review): notebook của GEM cắt từng tiêu chí bằng regex rồi đọc riêng, nên một tiêu chí hỏng chỉ mất tiêu chí đó. Bản trước của code đòi cả câu trả lời là JSON hợp lệ, nên một lỗi ở tiêu chí khác (dấu nháy chưa escape, xuống dòng trong chuỗi, ghi chú cuối có ngoặc nhọn) làm mất DiagnosisAccuracy. Nay:
+      - đọc cả câu trước; bỏ lớp bọc `[{…}]` hoặc `{"Response": {…}}`;
+      - nếu không có DiagnosisAccuracy đọc được, đọc riêng danh sách đó: `json.JSONDecoder().raw_decode` dừng ở cuối danh sách, không thì `ast.literal_eval` trên đoạn ngoặc vuông khớp nhau (bỏ qua ngoặc trong chuỗi). Lần thử thứ hai đổi nháy kép cong thành nháy thẳng, như notebook;
+      - không chép regex không tham lam và bước cân ngoặc của notebook: chúng cắt danh sách ở dấu `]` nằm trong lời giải thích;
+      - `raw["parse"]` ghi cách đọc (`whole` hoặc `per_key_da`).
+      - Mục có `Score` không phải số (vd. "2/2") vẫn tính là không đọc được, như notebook (notebook báo lỗi ở mục đó). `compute_metrics.py` của ECG-R1 dễ dãi hơn ở điểm này; không theo.
+    - **Nguồn gốc** (review 06/12): prompt gửi đi là `gem_evaluation/prompts_evaluation.txt` (commit 980d3e5, 10/03/2025, file duy nhất của commit đó). Script ghim `generate_gpt_eval.py` @ c8a580f lại đọc một file chưa công bố `GEM_Evaluation_PTBXL/prompts_evaluation.txt`. Bài báo (v2, phụ lục A.3) in một bản khác: tên tiêu chí 6 và 8 khác, nên `GEM_ALIASES` nhận cả hai cách gọi. Công thức DiagnosisAccuracy = tỷ lệ mục có Score > 0 có từ notebook commit 793cdbb (16/05/2025); trước đó (961fa6cd, 361784f) là trung bình điểm các mục dương / 2 × 100. Cặp "prompt công bố + tỷ lệ > 0" dùng ở đây là cặp mà ECG-R1 dùng (`compute_metrics.py` dòng 235).
 22. **CRIMSON dùng mã và mô hình gốc** (`CRIMSONMetric` trong `src/ecgmeta/metrics/transfer.py`; nguồn ở `third_party/crimson_score_0_2_2/NGUON.md`):
     - Kế hoạch: "mã/trọng số gốc nếu đã công khai; nếu chưa, tái tạo". Ngày 04/12, cả mã (`crimson-score` 0.2.2, MIT) và mô hình chấm đã fine-tune (`rajpurkarlab/medgemma-4b-it-crimson` @ `02e8a99b`) đều công khai. Vì vậy bỏ bản tái tạo `crimson_repro`.
     - Mã được chép nguyên vào repo, sha256 kiểm mỗi lần nạp. Không `pip install` vì gói đòi Python ≥ 3.12 và torch ≥ 2.10, xung khắc với môi trường chính.
@@ -484,10 +507,19 @@ Các quyết định này cố định cùng file quy tắc.
     - Câu trả lời không đọc được thì điểm rỗng, như gói. Văn bản thô vẫn được lưu.
     - **Chỗ khác duy nhất có thể có là dtype.** Gói cố định bfloat16, cần GPU có compute capability ≥ 8.0 (A100, L4). T4 của Colab/Kaggle chỉ có 7.5.
       - Ưu tiên GPU có bfloat16 (Colab L4/A100): khi đó giống hệt gói.
-      - Chỉ có T4 thì dùng float32 chia trên 2 GPU (`--dtype float32 --tp 2`, Kaggle 2×T4), hoặc float16 trên 1 GPU. Mô hình họ Gemma có thể tràn số ở float16.
+      - Chỉ có T4 thì cách duy nhất chạy được là float32 chia trên 2 GPU (`--dtype float32 --tp 2`, Kaggle 2×T4). Một T4 không chạy được:
+        - vLLM ≥ 0.10.2 từ chối float16 với `model_type` `gemma3_text` của mô hình này ("numerical instability");
+        - float32 cần ~14,5 GiB cho trọng số (3.880.263.168 tham số × 4 byte), cộng bộ nhớ đệm KV, không vừa 16 GB.
+      - `dtype: auto` chọn bfloat16 nếu GPU hỗ trợ, không thì float32 (sửa ngày 06/12; bản trước chọn float16, sẽ lỗi khi khởi động vLLM).
       - Trước khi chấm thật, chạy `scripts/14_crimson_smoke.py` trên đúng GPU và dtype đó. Không đạt thì không chấm bằng dtype đó.
+        - 6 cặp cố định: không chấp nhận câu trả lời rỗng hay không đọc được.
+        - Cặp dev (`--dev-pairs`): gói gốc coi vài câu hỏng là bình thường (in cảnh báo, điểm rỗng), nên chỉ coi là hỏng khi quá 5% cặp không đọc được (`DEV_FAIL_TOLERANCE`).
       - dtype nằm trong config (`dtype` cạnh `dtype_upstream`), nên điểm của hai dtype không bao giờ trộn. Tên GPU ghi trong `meta` của từng dòng.
       - Nếu có GPU bfloat16, chạy thêm `--dev-pairs 200` ở cả hai dtype rồi `--compare` để đo độ lệch, và ghi kết quả vào LOG.md.
+    - **Phiên bản thư viện theo pin của gói** (`transformers>=5.3.0`, `vllm>=0.18.0`; `requirements-crimson.txt`, môi trường riêng):
+      - `config.json` của mô hình chỉ ghi RoPE dạng `rope_parameters` lồng nhau (lớp toàn cục: linear ×8). transformers 4.x bỏ qua khóa này. Khi đó vLLM ≤ 0.11.2 chạy các lớp toàn cục không có hệ số ×8 (không báo lỗi, điểm sai), còn các bản sau không nạp được.
+      - `check_crimson_runtime` (`src/ecgmeta/metrics/transfer.py`) từ chối chạy khi phiên bản thấp hơn pin, khi dtype là float16, hoặc khi GPU không đủ bộ nhớ cho float32. Kiểm tra chạy trước khi tải ~8 GB trọng số.
+      - Phiên bản transformers, vLLM, torch nằm trong config, nên chạy khác phiên bản thì khác `config_hash`.
     - CRIMSON không thuộc E5. E5 đổi backbone của các rubric (#8–#12; #14 chỉ khi phải tái tạo), còn CRIMSON chạy mô hình riêng.
     - CRIMSON được viết cho báo cáo X-quang (prompt nói "radiology"). Đó chính là phép chuyển miền cần đo, nên không sửa prompt.
 23. **Prompt ECG-LLM bỏ khối PTB-XL** (`ecg_llm_system` trong `src/ecgmeta/judges/rubrics.py`):

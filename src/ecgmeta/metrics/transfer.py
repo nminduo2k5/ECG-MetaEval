@@ -5,7 +5,8 @@ RaTEScore : authors' public code (`RaTEScore` package).
 CRIMSON   : authors' code, crimson-score 0.2.2 copied byte for byte into third_party/crimson_score_0_2_2
             (MIT; provenance in its NGUON.md), with their fine-tuned judge rajpurkarlab/medgemma-4b-it-crimson
             run in-process by vLLM like the package's api="vllm" path. Only dtype may differ: the package fixes
-            bfloat16, which needs compute capability >= 8.0 (Colab/Kaggle T4 has 7.5). RULES.md decision 22.
+            bfloat16, which needs compute capability >= 8.0 (Colab/Kaggle T4 has 7.5); on T4 the only working
+            setup is float32 on two GPUs. Library versions follow the package's pins. RULES.md decision 22.
 The GREEN and RaTEScore APIs below follow the authors' READMEs; check them against the installed version
 (TODO 05/12) and record the version in outputs/runs.csv.
 """
@@ -91,6 +92,15 @@ CRIMSON_SHA256 = {  # crimson-score 0.2.2 wheel = github.com/rajpurkarlab/CRIMSO
 CRIMSON_UPSTREAM_DTYPE = "bfloat16"
 CRIMSON_MAX_MODEL_LEN = 8192
 CRIMSON_TEMPERATURE = 0.0
+# The package's own pins (pyproject.toml @07e3331: transformers>=5.3.0, vllm>=0.18.0). The model's config.json, written
+# by transformers 5.3.0, stores RoPE only as nested `rope_parameters` (global layers: linear x8). transformers 4.x
+# ignores that key: vLLM <= 0.11.2 then runs the global layers without the x8 scaling (no error, different scores),
+# and later vLLM releases refuse to load. requirements-crimson.txt installs a matching environment.
+CRIMSON_MIN_VERSIONS = {"transformers": "5.3.0", "vllm": "0.18.0"}
+# float32 needs ~14.5 GiB for the weights (3,880,263,168 parameters in the pinned safetensors x 4 bytes), plus the KV
+# cache of one 8192-token sequence (~2.2 GiB: 34 layers x K,V x 4 heads x 256 x 4 bytes x 8192) and ~1 GiB of runtime.
+CRIMSON_FP32_NEED_GIB = 14.5 + 2.2 + 1.0
+VLLM_GPU_MEMORY_UTILIZATION = 0.9   # vLLM's default; LLM() is called without it, as in the package
 
 
 def check_crimson_vendor() -> list[str]:
@@ -128,14 +138,72 @@ def crimson_class():
 
 def vllm_dtype(dtype: str = "auto") -> str:
     """'auto' -> bfloat16 (the package's dtype) when the GPU has compute capability >= 8.0 (A100, L4, ...),
-    else float16 (T4, P100: run scripts/14_crimson_smoke.py first). Explicit values pass through."""
+    else float32. Never float16: vLLM >= 0.10.2 refuses float16 for model_type gemma3_text ("numerical
+    instability"), and older vLLM releases cannot read this model's RoPE settings (CRIMSON_MIN_VERSIONS).
+    float32 does not fit one 16 GB T4: use two (--tp 2). Explicit values pass through; check_crimson_runtime
+    rejects the ones that cannot work."""
     if dtype != "auto":
         return dtype
     import torch
 
     if not torch.cuda.is_available():
         raise RuntimeError("CRIMSON needs a CUDA GPU (Colab/Kaggle)")
-    return CRIMSON_UPSTREAM_DTYPE if torch.cuda.get_device_capability(0)[0] >= 8 else "float16"
+    return CRIMSON_UPSTREAM_DTYPE if torch.cuda.get_device_capability(0)[0] >= 8 else "float32"
+
+
+def crimson_versions() -> dict[str, str | None]:
+    """Installed versions of the libraries that decide how the model is loaded (None = not installed)."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    out: dict[str, str | None] = {}
+    for pkg in ("transformers", "vllm", "torch"):
+        try:
+            out[pkg] = version(pkg)
+        except PackageNotFoundError:
+            out[pkg] = None
+    return out
+
+
+def visible_gpus() -> list[tuple[str, float, tuple[int, int]]]:
+    """(name, total memory in GiB, compute capability) of every visible CUDA device."""
+    import torch
+
+    return [(torch.cuda.get_device_name(i), torch.cuda.get_device_properties(i).total_memory / 2**30,
+             tuple(torch.cuda.get_device_capability(i))) for i in range(torch.cuda.device_count())]
+
+
+def check_crimson_runtime(dtype: str, tensor_parallel_size: int, versions: dict | None = None,
+                          gpus: list | None = None) -> list[str]:
+    """Why this setup cannot run the model the way the package does ([] = it can)."""
+    from packaging.version import InvalidVersion, Version
+
+    bad = []
+    versions = crimson_versions() if versions is None else versions
+    for pkg, need in CRIMSON_MIN_VERSIONS.items():
+        have = versions.get(pkg)
+        try:
+            ok = have is not None and Version(have) >= Version(need)
+        except InvalidVersion:
+            ok = False
+        if not ok:
+            bad.append(f"{pkg} {have} < {need} (the package's pin): pip install -r requirements-crimson.txt")
+    if dtype == "float16":
+        bad.append("float16: vLLM >= 0.10.2 refuses float16 for model_type gemma3_text (numerical instability)")
+    elif dtype not in ("bfloat16", "float32"):
+        bad.append(f"dtype {dtype!r}: use bfloat16 (the package's) or float32")
+    gpus = visible_gpus() if gpus is None else gpus
+    use = gpus[:tensor_parallel_size]
+    if len(use) < tensor_parallel_size:
+        bad.append(f"--tp {tensor_parallel_size} needs {tensor_parallel_size} visible GPUs, found {len(gpus)}")
+    elif dtype == "bfloat16" and any(cc[0] < 8 for _, _, cc in use):
+        bad.append("bfloat16 needs compute capability >= 8.0 (L4, A100); T4 has 7.5: use --dtype float32 --tp 2")
+    elif dtype == "float32":
+        usable = tensor_parallel_size * VLLM_GPU_MEMORY_UTILIZATION * min(mem for _, mem, _ in use)
+        if usable < CRIMSON_FP32_NEED_GIB:
+            bad.append(f"float32 needs ~{CRIMSON_FP32_NEED_GIB:.1f} GiB; {tensor_parallel_size} x "
+                       f"{VLLM_GPU_MEMORY_UTILIZATION} x {min(mem for _, mem, _ in use):.1f} GiB = {usable:.1f} GiB: "
+                       "on T4 use two GPUs (--dtype float32 --tp 2), or a GPU with bfloat16 (L4, A100)")
+    return bad
 
 
 @register("crimson")
@@ -168,7 +236,8 @@ class CRIMSONMetric(Metric):
                 "vendored_sha256": CRIMSON_SHA256, "api": "vllm", "model_name": cls.DEFAULT_HF_MODEL,
                 "include_guidelines": False, "dtype": self.resolved_dtype, "dtype_upstream": CRIMSON_UPSTREAM_DTYPE,
                 "tensor_parallel_size": self.tensor_parallel_size, "max_model_len": CRIMSON_MAX_MODEL_LEN,
-                "temperature": CRIMSON_TEMPERATURE, "max_tokens": cls.DEFAULT_MAX_NEW_TOKENS}
+                "temperature": CRIMSON_TEMPERATURE, "max_tokens": cls.DEFAULT_MAX_NEW_TOKENS,
+                "versions": crimson_versions()}
 
     @property
     def scorer(self):
@@ -178,6 +247,10 @@ class CRIMSONMetric(Metric):
 
             from ..hf_pin import local_snapshot, vllm_ready_dir
 
+            bad = check_crimson_runtime(self.resolved_dtype, self.tensor_parallel_size)
+            if bad:  # before downloading ~8 GB of weights
+                raise RuntimeError("CRIMSON cannot run as the package does here (RULES.md decision 22):\n  - "
+                                   + "\n  - ".join(bad))
             cls = crimson_class()
             s = cls.__new__(cls)
             s.api = "vllm"

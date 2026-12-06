@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import json
 import re
 import statistics
 from functools import lru_cache
@@ -32,7 +33,7 @@ from ..ecgerr.lexicon import get_lexicon
 from ..io_utils import pair_key, text_key
 from ..metrics.base import Metric, ScoreResult, register
 from ..metrics.label_f1 import set_f1
-from .client import LLMClient, Request, client_for, parse_json, run_collect, strip_reasoning
+from .client import LLMClient, Request, client_for, parse_json, run_collect, strip_reasoning, with_reminder
 from .prompts import fill, load
 
 ORIG = "rubrics/original"
@@ -41,7 +42,7 @@ ORIGINAL_SHA256 = {
     "pulse_report_eval_prompt.txt": "e69e8578ee6c343dbf3d8f4b3cda075bfe21d7dfed06ea42eaf13296eee71df6",
     "gem_prompts_evaluation.txt": "fe0191e3d1de4c0a8312d12a12e5b9894f542bd8c98380ff0e4e387f591b2d3e",
     "ecgr1_interpretation_evaluation_prompt.txt": "d4472ecd112ea4b0669a061461275c67a053341e72aa0158b944f5e6819a0426",
-    "ecg_llm_system.txt": "45fe73c89eebab1f2c7f3153fc7f625b5a6eeabcf49b9123639ae79c5f907ba6",
+    "ecg_llm_system.txt": "5117b269263f7bedbe550bd357ce8205c32f1ddf2a887245368ae07e60a57d86",
     "ecg_llm_user.txt": "90b7f2c73f7e32a057db60908bf7a4095aaec91ac66bf16e7e4f28efeb4300f4",
 }
 
@@ -128,8 +129,8 @@ class LLMMetric(Metric):
         reqs = []
         for c, r in zip(cands, refs):
             msgs = self.messages(c, r)
-            if extra_msg:
-                msgs.append({"role": "user", "content": extra_msg})
+            if extra_msg:  # same turn, not a new one (with_reminder)
+                msgs = with_reminder(msgs, extra_msg)
             reqs.append(Request(key=pair_key(c, r) + suffix, messages=msgs, temperature=self.temperature,
                                 max_tokens=self.max_tokens, seed=self.seed, json_schema=self.json_schema,
                                 json_mode=self.json_mode))
@@ -221,7 +222,8 @@ class ReportScore(LLMMetric):
 GEM_CRITERIA = ("DiagnosisAccuracy", "AnalysisCompleteness", "AnalysisRelevance", "LeadAssessmentCoverage",
                 "LeadAssessmentAccuracy", "GroundedECGUnderstanding", "EvidenceBasedReasoning",
                 "RealisticDiagnosticProcess")
-# the paper (and GEM's scoring notebook) name criteria 6 and 8 differently from the repo prompt
+# The paper (v2 App. A.3) and the pinned scoring notebook name criteria 6 and 8 differently from the prompt sent
+# here (the repo's prompts_evaluation.txt). The aliases only matter for replies that use the paper's names.
 GEM_ALIASES = {"ECGFeatureGrounding": "GroundedECGUnderstanding", "ClinicalDiagnosticFidelity": "RealisticDiagnosticProcess"}
 
 
@@ -251,6 +253,69 @@ def parse_json_or_literal(text: str | None) -> Any:
     except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
         return None
     return v if isinstance(v, dict) else None
+
+
+def _gem_unwrap(obj: Any) -> Any:
+    """[{...}] -> {...}; {"Response": {criteria}} -> {criteria}."""
+    if isinstance(obj, list) and len(obj) == 1 and isinstance(obj[0], dict):
+        obj = obj[0]
+    if isinstance(obj, dict) and len(obj) == 1:
+        (v,) = obj.values()
+        if isinstance(v, dict) and any(GEM_ALIASES.get(str(k).strip(), str(k).strip()) in GEM_CRITERIA for k in v):
+            obj = v
+    return obj
+
+
+def _bracket_span(t: str, start: int) -> str | None:
+    """t[start:end] where t[start] == '[' and end closes it, skipping brackets inside quoted strings."""
+    depth, quote, esc = 0, None, False
+    for i in range(start, len(t)):
+        ch = t[i]
+        if quote:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return t[start:i + 1]
+    return None
+
+
+_DA_KEY = re.compile(r"[\"']DiagnosisAccuracy[\"']\s*:\s*\[")
+
+
+def gem_da_list(text: str | None) -> list | None:
+    """The DiagnosisAccuracy list read on its own, the way GEM's notebook (cell 5) reads each criterion: a malformed
+    part elsewhere in the reply (an unescaped quote in another criterion, a trailing note) then does not void the
+    score. Stops at the end of the list: json raw_decode, else a string-aware bracket span through literal_eval.
+    The notebook's non-greedy regex and bracket balancing are not copied: they cut a list at a ']' inside an
+    explanation. Second attempt with curly double quotes made straight (the notebook does this too)."""
+    t0 = strip_reasoning(text)
+    for t in (t0, t0.replace("\u201c", '"').replace("\u201d", '"')):
+        t = re.sub(r"(:\s*)\+(\d)", r"\1\2", t)  # bare +2 (the notebook strips the '+')
+        m = _DA_KEY.search(t)
+        if not m:
+            continue
+        start = m.end() - 1
+        try:
+            v, _ = json.JSONDecoder().raw_decode(t, start)
+        except json.JSONDecodeError:
+            span = _bracket_span(t, start)
+            try:
+                v = ast.literal_eval(span) if span else None
+            except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+                v = None
+        if isinstance(v, list):
+            return v
+    return None
 
 
 def _item_score(x: Any) -> float | None:
@@ -307,15 +372,28 @@ class GEMGrounded(LLMMetric):
         return [{"role": "user", "content": gem_render(verbatim(self.prompt_files[0]), candidate, reference)}]
 
     def parse(self, text):
-        return parse_json_or_literal(text)
+        """Whole reply as JSON / Python literal; if that gives no readable DiagnosisAccuracy, that list alone
+        (gem_da_list, as GEM's notebook reads criteria one by one). None -> retry."""
+        obj = _gem_unwrap(parse_json_or_literal(text))
+        if isinstance(obj, dict) and gem_items(obj).get("DiagnosisAccuracy") is not None:
+            return {"parse": "whole", "response": obj}
+        da = gem_da_list(text)
+        if da is not None:
+            return {"parse": "per_key_da", "response": obj if isinstance(obj, dict) else None, "da": da}
+        return None if obj is None else {"parse": "whole", "response": obj}
 
     def parse_score(self, obj):
-        items = gem_items(obj)
+        """obj: what parse() returned."""
+        resp = obj.get("response") if isinstance(obj.get("response"), dict) else {}
+        items = gem_items(resp)
+        if obj.get("parse") == "per_key_da":
+            items["DiagnosisAccuracy"] = gem_items({"DiagnosisAccuracy": obj["da"]}).get("DiagnosisAccuracy")
         agg = gem_aggregate(items)
         da = agg.get("DiagnosisAccuracy")
+        raw = {"response": obj.get("response"), "criteria": agg, "items": items, "parse": obj.get("parse")}
         if da is None:
-            return None, obj
-        return da / 100.0, {"response": obj, "criteria": agg, "items": items}
+            return None, raw
+        return da / 100.0, raw
 
 
 # ---------------------------------------------------------------- #12 ECG-LLM
@@ -363,10 +441,12 @@ class DeepECGTokJudge(LLMMetric):
     TOL = {"HR": 5, "PR": 20, "QT": 20, "QTc": 20}
 
     def parse_score(self, obj):
-        try:
-            I, M, H = len(obj.get("identified") or []), len(obj.get("missed") or []), len(obj.get("hallucinated") or [])
-        except (TypeError, AttributeError):
+        if not isinstance(obj, dict):
             return None, obj
+        lists = [obj.get(k) for k in ("identified", "missed", "hallucinated")]
+        if any(v is not None and not isinstance(v, list) for v in lists):  # e.g. "missed": "none" -> retry
+            return None, obj
+        I, M, H = (len(v or []) for v in lists)
         rv, cv = obj.get("reference_values") or {}, obj.get("candidate_values") or {}
         if not isinstance(rv, dict) or not isinstance(cv, dict):
             return None, obj
@@ -420,7 +500,7 @@ class CEF1(LLMMetric):
         for t in texts:
             msgs = [{"role": "user", "content": fill(self.prompt_files[0], REPORT=t, CE_LIST=ce_list())}]
             if extra:
-                msgs.append({"role": "user", "content": extra})
+                msgs = with_reminder(msgs, extra)
             reqs.append(Request(key=text_key("ce", t) + suffix, messages=msgs, temperature=self.temperature,
                                 max_tokens=self.max_tokens, seed=self.seed))
         return reqs
@@ -428,6 +508,8 @@ class CEF1(LLMMetric):
     @staticmethod
     def labels_of(obj: Any) -> tuple[dict[str, set[str]], list[str]] | None:
         if not isinstance(obj, dict):
+            return None
+        if not any(str(k).strip().lower() in CE_GROUPS for k in obj):  # {} or {"codes": [...]}: not a labelling
             return None
         lex = get_lexicon()
         codes: set[str] = set()
