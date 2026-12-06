@@ -490,7 +490,7 @@ Giá trị canh 29999, và thời điểm âm (không áp cho trục), được 
 Các quyết định này cố định cùng file quy tắc.
 
 1. **Câu phủ định mặc định**: bản ghi cấu trúc nào không có mã ST chênh lên (STE_) hay tổn thương (INJ*) được thêm phát biểu "No ST elevation", như ví dụ R trong kế hoạch. Nhờ vậy mọi ECG đều có câu để thử lỗi phủ định. Phát biểu này không thêm khi dựng dữ liệu cho E8 và E7/E9.
-   - Hệ quả: phần lớn lỗi phủ định đi chiều absent→present ("No ST elevation" → "ST elevation"), ngược ví dụ của đề cương ("có" → "không có"). Lỗi mức chắc chắn đổi hướng ngẫu nhiên (lên hoặc xuống). E2 báo D_p theo từng chiều (`E2_direction`). Số đếm từng chiều ghi vào đây sau khi chạy lại pilot. **Đã chốt (thầy duyệt 06/12/2026):** giữ tỷ lệ chiều như hiện có và báo D_p theo từng chiều (`E2_direction`).
+   - Hệ quả: phần lớn lỗi phủ định đi chiều absent→present ("No ST elevation" → "ST elevation"), ngược ví dụ của đề cương ("có" → "không có"). Lỗi mức chắc chắn đổi hướng ngẫu nhiên (lên hoặc xuống). E2 báo D_p theo từng chiều (`E2_direction`). Số đếm ở pilot dev (chạy lại 06/12/2026, `structured_pairs_pilot.parquet`): negation 889 absent→present, 330 present→absent (73% / 27%); certainty 1.280 xuống, 223 lên (85% / 15%). **Đã chốt (thầy duyệt 06/12/2026):** giữ tỷ lệ chiều như hiện có và báo D_p theo từng chiều (`E2_direction`).
 2. **Struct-Rule và ECGJudge không phạt** việc bỏ mã NORM, và không phạt một câu phủ định chỉ có ở một bên (ví dụ "No ST elevation" có ở R mà không có ở ứng viên).
 3. **Số đo chỉ có ở một bên** (thiếu ở R hoặc ở ứng viên) không được so sánh. Lỗi bỏ sót số đo không thuộc taxonomy 13 loại.
 4. **Mức nghiêm trọng**: lỗi chẩn đoán lấy theo loại lỗi (mục 3); lỗi số đo lấy theo L-mức (mục 6).

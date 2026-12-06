@@ -354,3 +354,12 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - Điền số trang AHA/ACCF/HRS 2009.
   - Điền revision của các mô hình.
   - Thay prompt rubric bằng bản gốc nếu tìm được.
+
+## 06/12/2026 (khuya): chạy lại pilot ECGErr trên dev, sẵn sàng gắn tag
+
+- `python scripts/07_ecgerr.py pilot` (chỉ ECG dev; lỗi bỏ sót theo quy tắc mới). Bản cũ được lưu vào `ecgerr/archive/`.
+- Tỷ lệ giữ lại của bộ kiểm tra A: 100% ở mọi ô loại lỗi × cách hiện thực hóa (template, ngân hàng câu). 165 bộ ba LLM chờ viết lại trên GPU.
+- Bỏ sót: 539 cặp, tất cả ở bậc chính (mã nhồi máu, thiếu máu, tổn thương); bậc phụ không cần dùng.
+- Chiều lỗi (ghi vào RULES quyết định 1): negation 889 absent→present, 330 present→absent; certainty 1.280 xuống, 223 lên.
+- Quyết định 36 (nhóm, 06/12): `eval5000`, `dev_tuning`, `e5_medgemma` rút sau tag. `04_freeze_rules.py` không còn mục chặn; còn 5 dòng "Giá trị tạm" và 2 ngưỡng chưa có văn bản nguồn (chỉ cảnh báo, đã duyệt giữ).
+- Chờ người dùng đồng ý để gắn tag `rules-frozen` (`python scripts/04_freeze_rules.py --commit`).
