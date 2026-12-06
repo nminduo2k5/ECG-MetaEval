@@ -362,4 +362,5 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
 - Bỏ sót: 539 cặp, tất cả ở bậc chính (mã nhồi máu, thiếu máu, tổn thương); bậc phụ không cần dùng.
 - Chiều lỗi (ghi vào RULES quyết định 1): negation 889 absent→present, 330 present→absent; certainty 1.280 xuống, 223 lên.
 - Quyết định 36 (nhóm, 06/12): `eval5000`, `dev_tuning`, `e5_medgemma` rút sau tag. `04_freeze_rules.py` không còn mục chặn; còn 5 dòng "Giá trị tạm" và 2 ngưỡng chưa có văn bản nguồn (chỉ cảnh báo, đã duyệt giữ).
-- Chờ người dùng đồng ý để gắn tag `rules-frozen` (`python scripts/04_freeze_rules.py --commit`).
+- Người dùng đồng ý; đã gắn tag `rules-frozen` tối 06/12/2026 tại commit c56d416, bằng `python scripts/04_freeze_rules.py --commit`. Sớm hơn ngày "dự kiến 07/12/2026" ghi ở RULES.md mục 16; ngày thật là 06/12/2026. RULES.md đã khóa nên không sửa dòng đó.
+- Việc còn lại của người dùng: tải `outputs/osf/rules_bundle_20261206.zip` lên OSF và bấm Register. Từ giờ mới được chạy metric trên ECG held-out.
