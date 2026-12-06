@@ -17,7 +17,17 @@ same realization). The pooled pass in E2_overall is descriptive only.
 
 Supplementary tables: D_p per error group (Bảng 13 'Nhóm'), D_p by direction for negation / certainty,
 D_p per rewrite model on the LLM part (self-preference, descriptive), the FAR of C+ vs R (not pooled into
-FAR), and the wording distance C+ vs C- per realization (LLM rewrites C+ and C- independently)."""
+FAR), and the wording distance C+ vs C- per realization (LLM rewrites C+ and C- independently).
+
+Omission (ECGE-06, RULES.md mục 14): triples whose dropped code comes from the secondary codes (the type-level
+fallback of errors.omission_pool, omission_tier == 'secondary') are left out of every D_p table and reported
+only in E2_omission_tier (descriptive), next to the primary-tier (MI / ischemia / injury) triples. Their
+meaning-preserving controls stay in FAR (a control does not depend on the error).
+
+Bank check (ECGE-08, RULES.md mục 16): for the types in taxonomy.yaml bank_template_at_error_site the bank part
+uses template text at the error site, so "holds on the bank part" is not a real check there. E2_detection marks
+them (bank_template_at_error_site, bank_check); holds_template_and_real_bank and trusted_template_and_real_bank
+are False for them, whatever the bank numbers say."""
 from __future__ import annotations
 
 import difflib
@@ -27,12 +37,15 @@ import numpy as np
 import pandas as pd
 
 from ..config import PATHS, taxonomy, thresholds
+from ..ecgerr.errors import omission_tier
 from ..metrics.all_metrics import FINAL_METRICS
 from ..stats.core import decision, dp_ci, far_ci, holm_within, p_greater, subset_dp_diff
 from .common import _pairs_cached, available_metrics, control_scores, display, far_threshold, save_table, triple_scores, wide
 
 PARTS = ("template", "bank", "llm")
 ROLE = {"template": "chính", "bank": "kiểm tra chính", "llm": "phụ", "all": "mô tả"}
+BANK_REAL = "ngân hàng thật"
+BANK_TEMPLATE = "bank = template tại vị trí lỗi"
 _CERT_RANK = {"possible": 0, "probable": 1, "definite": 2}
 
 
@@ -46,6 +59,19 @@ def _base(metric: str) -> str:
 
 def group_of(error_type: str) -> str | None:
     return taxonomy()["error_types"].get(error_type, {}).get("group_vi")
+
+
+def bank_template_scope(error_type: str) -> str:
+    """'all' / 'partly' if the bank part uses template text at the error site for this type (taxonomy.yaml
+    bank_template_at_error_site, RULES.md mục 16), else ''."""
+    return str((taxonomy().get("bank_template_at_error_site") or {}).get(error_type) or "")
+
+
+def bank_check_label(error_type: str) -> str:
+    scope = bank_template_scope(error_type)
+    if not scope:
+        return BANK_REAL
+    return BANK_TEMPLATE + (" (một phần)" if scope == "partly" else "")
 
 
 def direction(error_type: str, detail) -> str | None:
@@ -69,9 +95,9 @@ def direction(error_type: str, detail) -> str | None:
 
 
 def _triple_meta() -> pd.DataFrame:
-    """triple_id -> rewrite_model, direction (from ecgerr/triples.parquet; empty if it is missing)."""
+    """triple_id -> rewrite_model, direction, omission_tier (from ecgerr/triples.parquet; empty if it is missing)."""
     p = PATHS.ecgerr_dir / "triples.parquet"
-    cols = ["triple_id", "rewrite_model", "direction_err"]
+    cols = ["triple_id", "rewrite_model", "direction_err", "omission_tier"]
     if not p.exists():
         return pd.DataFrame(columns=cols)
     t = pd.read_parquet(p)
@@ -79,7 +105,18 @@ def _triple_meta() -> pd.DataFrame:
     out["rewrite_model"] = t["rewrite_model"] if "rewrite_model" in t else None
     det = t["error_detail"] if "error_detail" in t else pd.Series([None] * len(t), index=t.index)
     out["direction_err"] = [direction(et, d) for et, d in zip(t["error_type"], det)]
+    out["omission_tier"] = [omission_tier(d) if et == "omission" else None for et, d in zip(t["error_type"], det)]
     return out[cols]
+
+
+def split_omission_tier(ev: pd.DataFrame, meta: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(main rows, secondary-tier omission rows). Main rows = every row except omission triples with
+    omission_tier == 'secondary'; those are reported only in E2_omission_tier (ECGE-06)."""
+    if ev.empty or meta.empty or "omission_tier" not in meta:
+        return ev, ev.iloc[0:0]
+    tier = ev["triple_id"].map(meta.drop_duplicates("triple_id").set_index("triple_id")["omission_tier"])
+    sec = tier.eq("secondary").to_numpy() & ev["error_type"].eq("omission").to_numpy()
+    return ev[~sec], ev[sec]
 
 
 def _dp_row(r: dict) -> dict:
@@ -134,6 +171,13 @@ def detection_summary(cells: pd.DataFrame) -> pd.DataFrame:
             row[f"trusted_{real}"] = bool(r["passes_0.8_0.1"])
         row["holds_template_and_bank"] = row["detected_template"] and row["detected_bank"]
         row["trusted_template_and_bank"] = row["trusted_template"] and row["trusted_bank"]
+        # ECGE-08: where the bank part is template text at the error site, the bank part is not a second check
+        scope = bank_template_scope(et)
+        row["bank_template_at_error_site"] = bool(scope)
+        row["bank_template_scope"] = scope
+        row["bank_check"] = bank_check_label(et)
+        row["holds_template_and_real_bank"] = row["holds_template_and_bank"] and not scope
+        row["trusted_template_and_real_bank"] = row["trusted_template_and_bank"] and not scope
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -169,13 +213,14 @@ def run(metrics: list[str] | None = None, split: str = "heldout") -> dict:
     metrics = metrics or available_metrics()
     p_method = str(_cfg().get("family1_p_method", "bootstrap"))
     meta = _triple_meta()
-    cell_rows, overall_rows, far_rows, sup_rows, grp_rows, dir_rows, rw_rows = [], [], [], [], [], [], []
+    cell_rows, overall_rows, far_rows, sup_rows, grp_rows, dir_rows, rw_rows, tier_rows = [], [], [], [], [], [], [], []
     for m in metrics:
         ts = triple_scores(m)
         if ts["s_pos"].isna().all():
             continue
         delta = far_threshold(m, ts=ts)
-        ev = ts[ts["split"] == split]
+        ev_all = ts[ts["split"] == split]
+        ev, ev_sec = split_omission_tier(ev_all, meta)
         o = dp_ci(ev)
         cs = control_scores(m)
         cs_ev = cs[cs["split"] == split]
@@ -206,6 +251,14 @@ def run(metrics: list[str] | None = None, split: str = "heldout") -> dict:
                 if len(gr):
                     grp_rows.append({"metric": display(m), "metric_id": m, "group_vi": gname, "realization": real,
                                      **_dp_row(dp_ci(gr))})
+        # omission by code tier (ECGE-06): primary tier is in the main tables, secondary tier only here
+        if len(ev_sec):
+            om = pd.concat([ev[ev["error_type"] == "omission"].assign(omission_tier="primary"),
+                            ev_sec.assign(omission_tier="secondary")], ignore_index=True)
+            for tier, g in om.groupby("omission_tier"):
+                for real, gr in [("all", g)] + list(g.groupby("realization")):
+                    tier_rows.append({"metric": display(m), "metric_id": m, "omission_tier": tier, "realization": real,
+                                      "in_main_tables": tier == "primary", **_dp_row(dp_ci(gr))})
         # direction of negation / certainty errors
         evm = ev.merge(meta, on="triple_id", how="left") if len(meta) else ev.assign(rewrite_model=None, direction_err=None)
         dd = evm[evm["direction_err"].notna()]
@@ -250,7 +303,8 @@ def run(metrics: list[str] | None = None, split: str = "heldout") -> dict:
            "E2_detection": detection_summary(cells) if len(cells) else pd.DataFrame(),
            "E2_groups": pd.DataFrame(grp_rows), "E2_direction": pd.DataFrame(dir_rows),
            "E2_rewrite_model": pd.DataFrame(rw_rows), "E2_far_by_control": pd.DataFrame(far_rows),
-           "E2_supp_CposEqR": pd.DataFrame(sup_rows), "E2_wording_distance": wording_table(split)}
+           "E2_supp_CposEqR": pd.DataFrame(sup_rows), "E2_wording_distance": wording_table(split),
+           "E2_omission_tier": pd.DataFrame(tier_rows)}
     for k, v in out.items():
         save_table(v, f"{k}_{split}")
     return out

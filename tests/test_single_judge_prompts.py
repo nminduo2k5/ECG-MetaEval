@@ -33,6 +33,31 @@ def test_same_info_has_every_agent_instruction_line():
         assert not missing, (agent, missing)
 
 
+def test_each_agent_block_is_copied_whole_and_in_order():
+    """Stronger than line membership: each agent's instruction block (blank lines included) appears as one
+    contiguous piece, under its own 'Part N' heading, in agent order."""
+    for kind, agents in (("same_info", P.AGENT_FILES),
+                         ("with_tool_final", [a for a in P.AGENT_FILES if a != "a3_measure"])):
+        txt = P.load(f"single_judge/{kind}.txt")
+        pos = []
+        for agent in agents:
+            num, name, body = P.agent_instructions(agent)
+            block = f"Part {num}. Instructions of agent {num} ({name}):\n" + "\n".join(body) + "\n"
+            assert txt.count(block) == 1, (kind, agent)
+            pos.append(txt.index(block))
+        assert pos == sorted(pos), kind
+
+
+def test_with_tool_measure_keeps_agent_3_normalisation_rules():
+    """Step 1 of single_with_tool does agent 3's job; it must carry the same normalisation rules."""
+    txt = " ".join(P.load("single_judge/with_tool_measure.txt").split())
+    for rule in ("0.096 s -> 96", "Use null when a field is not reported",
+                 "If a field is reported twice with different values, use the first", '"PQ" -> PR',
+                 '"corrected QT" -> QTc', '"QRS duration/width" -> QRS', '"electrical axis" -> AXIS',
+                 "AXIS in degrees with sign"):
+        assert rule in txt, rule
+
+
 def test_with_tool_final_has_agents_1_2_4_5_6_but_not_3():
     sent = P.load("single_judge/with_tool_final.txt").splitlines()
     others = {l for a in P.AGENT_FILES if a != "a3_measure" for l in _instruction_lines(a)}
@@ -62,6 +87,15 @@ def test_same_info_states_the_program_comparison_rule():
     # same rule as ecgerr.levels.classify_change: crossing a threshold is L2 even within tolerance
     assert "even within tolerance" in txt and '"level": "L2"' in txt and '"level": "L1"' in txt
     assert P.tolerances_text() in txt and P.thresholds_text() in txt
+
+
+def test_tolerance_text_uses_each_field_tolerance(monkeypatch):
+    from ecgmeta import config
+
+    th = {**config.thresholds(), "tolerances": {"PR": 10, "QRS": 10, "QT": 30, "QTc": 25, "HR": 5, "AXIS": 15}}
+    monkeypatch.setattr(P, "thresholds", lambda: th)
+    txt = P.tolerances_text()
+    assert "QT ±30 ms" in txt and "QTc ±25 ms" in txt
 
 
 def test_agent_without_role_line_is_rejected(monkeypatch):

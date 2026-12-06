@@ -10,6 +10,7 @@ Omission deletes only MI / ischemia / injury codes per ECG; the secondary codes 
 (omission_pool), never a per-ECG one (ECGE-06, RULES.md §14)."""
 from __future__ import annotations
 
+import json
 import random
 from typing import Callable
 
@@ -83,9 +84,10 @@ def code_group(code: str) -> str:
 def omission(s: dict, rng: random.Random, tier: str = "primary") -> list[Variant]:
     """Delete one ischemia / infarction code (proposal 6.1, Table 13: group 'Thiếu máu, nhồi máu', 'Bỏ IMI').
 
-    tier='primary' (the default, used per ECG by DIAGNOSTIC_FUNCS) deletes only primary_codes (MI, ischemia and
-    injury codes). tier='secondary' deletes only secondary_codes; it is used by omission_pool() when the whole
-    type is short, never per ECG. Every variant records the dropped code's group and tier, so secondary triples
+    tier='primary' (the default) deletes only primary_codes (MI, ischemia and injury codes). ECGErr generation
+    (build.generate_structured_pairs) goes through omission_pool(); DIAGNOSTIC_FUNCS (E8, multi-error chains,
+    type_coverage) uses the primary tier only. tier='secondary' deletes only secondary_codes; it is used by
+    omission_pool() when the whole type is short, never per ECG. Every variant records the dropped code's group and tier, so secondary triples
     can be reported separately."""
     cfg = _tx()["omission"]
     pool = cfg["primary_codes"] if tier == "primary" else cfg["secondary_codes"]
@@ -118,6 +120,25 @@ def omission_pool(structs: dict[int, dict], rng: random.Random, min_n: int | Non
             if not out[eid]:
                 out[eid] = omission(s, rng, tier="secondary")
     return out
+
+
+def omission_tier(detail) -> str | None:
+    """omission_tier ('primary' / 'secondary') of an omission error_detail (JSON text or dict), else None.
+
+    Details written before the tier was recorded (older outputs, where secondary codes were used per ECG) get
+    the tier of the dropped code from taxonomy.yaml; a code in neither list gives None."""
+    if isinstance(detail, str):
+        try:
+            detail = json.loads(detail)
+        except ValueError:
+            return None
+    if not isinstance(detail, dict) or detail.get("error_type") != "omission":
+        return None
+    if detail.get("omission_tier"):
+        return str(detail["omission_tier"])
+    cfg = _tx()["omission"]
+    code = detail.get("old")
+    return "primary" if code in cfg["primary_codes"] else "secondary" if code in cfg["secondary_codes"] else None
 
 
 def fabrication(s: dict, rng: random.Random) -> list[Variant]:

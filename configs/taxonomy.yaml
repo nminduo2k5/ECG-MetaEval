@@ -236,3 +236,18 @@ swap_group_error_type:
   mi: mi_location
   injury: mi_location
   ischemia: mi_location
+
+# Loại lỗi mà phần ngân hàng câu dùng câu template ngay tại vị trí lỗi (RULES.md mục 16, dòng ngày 06/12/2026;
+# audit ECGE-08): ngân hàng không có câu cho 1AVB / 2AVB / 3AVB, câu số đo, phần lớn câu phủ định và một số mức
+# chắc chắn. Với các loại này "đúng cả trên ngân hàng câu" (đề cương L329) không phải phép kiểm thật: E2_detection
+# ghi bank_template_at_error_site = True và bank_check = "bank = template tại vị trí lỗi".
+#   all    = cả loại;  partly = một phần các bộ ba (vẫn không tính là phép kiểm ngân hàng cho cả loại).
+# Sửa danh sách này cùng lúc với dòng RULES.md mục 16.
+bank_template_at_error_site:
+  avb_grade: all
+  negation: partly
+  certainty: partly
+  interval: all
+  qtc: all
+  axis: all
+  hr: all

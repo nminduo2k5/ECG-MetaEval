@@ -567,6 +567,11 @@ Không dùng LLM. Quy trình cho mỗi cặp (ứng viên, tham chiếu):
 ### 8.3. Quy trình chống vòng lặp
 
 - [ ] **12–14/12**: chỉnh prompt chỉ trên bộ ba có **ECG dev và loại lỗi dev** (dùng ~1.000 bộ ba nhỏ để lặp nhanh).
+- [ ] **Trước tag `judge-frozen`: kiểm độ chính xác cho H7a** (đề cương L482; RULES.md mục 9.3, "Quy tắc chạy thử"). Sau pilot ECGJudge và Struct-Rule trên `splits/dev_tuning.csv`, chạy `PYTHONPATH=src python scripts/12_analyze.py e6-precision` (bảng `E6_h7a_precision_dev`).
+  - Code tính nửa độ rộng CI 90% của D_p(ECGJudge) − D_p(Struct-Rule) trên phần template của `dev_tuning`, rồi quy về số bộ ba template của `eval5000` (khoảng 1.667).
+  - Nếu kết quả > 0,02: tăng `eval_set.n` trong `configs/experiments.yaml` lên giá trị ở cột `eval_n_needed`, rồi sinh lại `eval5000.csv` trước tag. Mức trần còn là câu hỏi mở (RULES.md mục 9.3).
+  - Ghi kết quả vào LOG.md và RULES.md mục 9.3.
+  - `splits/` và `configs/` bị khóa ở tag `rules-frozen` (guard). Vì vậy nên chạy bước này trước tag đó. Nếu tag đã gắn, việc tăng `eval_set.n` phải ghi vào RULES.md mục 16 kèm tag mới có ngày.
 - [ ] **Tối 14/12**: commit prompt cuối, tag `judge-frozen`. Sau đó không sửa.
 - [ ] **15–16/12**: chạy trên 5.000 bộ ba held-out (phân tầng theo loại lỗi × cách hiện thực hóa).
 
@@ -620,7 +625,7 @@ Không dùng LLM. Quy trình cho mỗi cặp (ứng viên, tham chiếu):
 
 - Sai lệch số đo chấm **tự động** theo 3 mức so với PTB-XL+.
 - Người thứ hai gán độc lập 60 báo cáo → Cohen's κ. Bất đồng: bác sĩ phân xử nếu có, không thì hai người thảo luận và ghi lại.
-- **Làm**: số lỗi thật có trọng số mỗi báo cáo (trọng số từ RULES.md). τ thật = Kendall giữa điểm metric và số lỗi (càng âm càng tốt). Xếp hạng metric theo |τ thật| và theo D_p trên ECGErr → Kendall giữa hai thứ hạng (H8: ≥ 0,6). Thứ hạng 3 mô hình theo từng metric và backbone (H5: có cặp đổi thứ hạng không).
+- **Làm**: số lỗi thật có trọng số mỗi báo cáo (trọng số từ RULES.md). τ thật = Kendall giữa điểm metric và số lỗi (càng âm càng tốt). Xếp hạng metric theo −τ thật (âm hơn là tốt hơn) và theo D_p trên ECGErr, chỉ cho 17 metric cuối (không xếp ablation, judge đơn, bertscore_xlmr) → Kendall giữa hai thứ hạng (H8: ≥ 0,6). Thứ hạng 3 mô hình theo từng metric và backbone (H5: có cặp đổi thứ hạng không).
 - **Đầu ra**: bảng T7.
 
 ---
@@ -678,6 +683,8 @@ Nếu chỉ dùng Python: `statsmodels` có `BinomialBayesMixedGLM`, nhưng ghi 
 - [ ] Đầu ra thô dạng `jsonl`, **không ghi đè**: chạy lại thì tạo file mới có hậu tố thời gian.
 - [ ] Mỗi tối commit code + `RULES.md` (phần nhật ký sai lệch) + bảng số. Không commit dữ liệu gốc.
 - [ ] Một file `LOG.md` ghi ngắn mỗi ngày: đã làm gì, gặp gì, quyết định gì. Đây sẽ là nguồn để viết phần Methods và phần "sai lệch so với kế hoạch".
+- [ ] **Rà công trình cạnh tranh mỗi tuần, đến 15/01/2027** (đề cương mục 3.6 và mục 10: "rà soát hằng tuần"). Mỗi tuần xem bài mới của các nhóm ở bảng mục 3.6 đề cương trên arXiv và medRxiv, và xem dữ liệu DeepECG-Tok đã lên PhysioNet chưa. Ghi mỗi lượt vào `docs/search_log.md`: ngày, nguồn, từ khóa, bài tìm thấy, có phải đối thủ không. Có bài mới thì làm theo mục 12 (dòng cuối).
+- [ ] **Đợt tìm tài liệu cuối, tuần 11/01/2027**, ngay trước preprint (đề cương mục 4): truy vấn đủ từng nguồn (arXiv, medRxiv, OpenReview, ACL Anthology, PubMed, MICCAI, PhysioNet). Ghi nguồn, từ khóa, ngày tìm và tiêu chí loại vào `docs/search_log.md`, đủ để đưa vào phụ lục.
 
 ---
 

@@ -16,7 +16,9 @@
   Caveat (METR-05): Struct-Rule shares the measurement regex and contradictions() with checker A and the
   generator, so it sits near its ceiling on interval/qtc/axis/hr and contradiction in EVERY realization, not only
   on the template part. Read H7a/H7b on those five types as a ceiling (RULES.md mục 14, chờ thầy).
-* ablations (minus agent 2..6); cost: calls, tokens, seconds per report
+* ablations (minus agent 2..6); cost: calls, tokens, seconds per report. Heart rate is compared by Python after
+  agent 3, so hr errors belong to agent 3 in the ablation (METR-12, RULES.md mục 14 quyết định 7); E6_T5 carries
+  this in its `note` column and E6_ablation_note holds the note under the ablation table.
 Honest reading (đề cương L308-309): if H6 holds against same-information but not same-budget, the gain comes
 from compute ("lợi ích từ lượng tính toán"), not from the division of roles. If H7b fails, deterministic rules
 are enough."""
@@ -36,6 +38,25 @@ from .common import default_variant, display, save_table, triple_scores
 PARTS = ("template", "bank", "llm")
 H6_CONTROLS = ("single_same_info", "single_same_budget")
 COMPUTE_FLAG = "lợi ích từ lượng tính toán"
+# METR-12 (RULES.md mục 14, quyết định 7): note printed under the ablation table of T5.
+ABLATION_NOTE = ("Ablation: nhịp tim (HR) được so bằng Python trong agent 3; agent 2 chỉ so nhịp. "
+                 "Vì vậy lỗi loại hr thuộc agent 3 (ecgjudge_minus_a3), không thuộc agent 2.")
+ABLATION_ROW_NOTES = {
+    "ecgjudge_minus_a2": "agent 2 chỉ so nhịp; lỗi loại hr không thuộc agent 2",
+    "ecgjudge_minus_a3": "lỗi loại hr thuộc agent 3 (nhịp tim so bằng Python)",
+}
+
+
+def t5_note(metric: str) -> str:
+    """Per-row note of the T5 table: the HR attribution for the agent-2 and agent-3 ablations, else empty."""
+    return ABLATION_ROW_NOTES.get(metric, "")
+
+
+def ablation_note_table(metrics: list[str]) -> pd.DataFrame:
+    """The note under the ablation table; empty when no ablation row is in T5."""
+    if not any(m in ABLATIONS for m in metrics):
+        return pd.DataFrame(columns=["table", "note"])
+    return pd.DataFrame([{"table": "E6_T5", "note": ABLATION_NOTE}])
 
 
 def _cfg() -> dict:
@@ -263,7 +284,7 @@ def precision_check() -> pd.DataFrame:
 
 def run() -> dict:
     judge = _ev("ecgjudge")
-    rows = []
+    rows, t5_metrics = [], []
     for m in ["ecgjudge"] + ECGJUDGE_BASELINES + ABLATIONS:
         try:
             d = _ev(m)
@@ -278,7 +299,9 @@ def run() -> dict:
                 rr = dp_ci(g)
                 row.update({f"dp_{key}{val}": rr["dp"], f"dp_{key}{val}_lo": rr["lo"], f"dp_{key}{val}_hi": rr["hi"],
                             f"dp_{key}{val}_ties": rr["ties"]})
+        row["note"] = t5_note(m)
         rows.append(row)
+        t5_metrics.append(m)
     bases = {}
     for b in ECGJUDGE_BASELINES:
         try:
@@ -327,7 +350,7 @@ def run() -> dict:
         cost["seconds_per_report"] = cost["metric"].map(sec)
     out = {"E6_T5": pd.DataFrame(rows), "E6_vs_baselines": pooled, "E6_family2_cells": cells, "E6_hypotheses": hyp,
            "E6_vs_baselines_descriptive": pd.DataFrame(desc), "E6_H7": pd.DataFrame(h7), "E6_H7a_by_type": h7a_types,
-           "E6_cost": cost}
+           "E6_cost": cost, "E6_ablation_note": ablation_note_table(t5_metrics)}
     # JSON failure rate of ECGJudge (target <= 5%)
     js = load_scores("ecgjudge", default_variant("ecgjudge"))
     if len(js):

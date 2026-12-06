@@ -52,7 +52,7 @@ def _report(tag: str) -> None:
                   "rồi chạy lại trước khi mở rộng (mục 5.7, 12):")
             show(bad[["error_type", "realization", "n_generated", "retention"]])
     if p.exists():
-        t = pd.read_parquet(p, columns=["error_type", "realization", "ecg_id", "split"])
+        t = pd.read_parquet(p, columns=["error_type", "realization", "ecg_id", "split", "error_detail"])
         header(f"{p.name}: {len(t)} bộ ba, {t['ecg_id'].nunique()} ECG gốc")
         tab = t.pivot_table(index="error_type", columns="realization", values="ecg_id", aggfunc="size", fill_value=0)
         tab["total"] = tab.sum(axis=1)
@@ -66,6 +66,12 @@ def _report(tag: str) -> None:
                   "bộ ba -> tăng max_variants_per_ecg_per_type / thêm mã đích, ghi số ECG gốc thật của loại đó (mục 5.8):")
             show(short.pivot_table(index=["error_type", "split"], columns="realization", values="n",
                                    fill_value=0).reset_index(), n=80)
+        # ECGE-06: omission triples from the secondary codes (type-level fallback) are reported apart in E2
+        tiers = t.loc[t["error_type"] == "omission", "error_detail"].map(B.omission_tier).fillna("?").value_counts()
+        if len(tiers):
+            print(f"\nbỏ sót theo tầng mã: {tiers.to_dict()}"
+                  + (" -> có bộ ba từ mã phụ (omission_tier = secondary): E2 báo riêng ở E2_omission_tier"
+                     if "secondary" in tiers.index else ""))
         missing = sorted(set(all_error_types()) - set(t["error_type"]))
         if missing:
             print(f"[cảnh báo] loại lỗi không có bộ ba nào: {missing}")

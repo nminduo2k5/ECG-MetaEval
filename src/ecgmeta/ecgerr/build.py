@@ -27,7 +27,7 @@ from . import checker_a, render
 from . import struct as S
 from .bank import BankRealizer, load_bank_index
 from .controls import make_controls
-from .errors import DIAGNOSTIC_FUNCS
+from .errors import DIAGNOSTIC_FUNCS, omission_pool, omission_tier  # noqa: F401 (omission_tier re-exported)
 from .levels import eligible, generate_field
 from .multi_error import build_chain
 from .outputs import out_path, save
@@ -64,10 +64,19 @@ def generate_structured_pairs(records: dict[int, dict], rng: random.Random | Non
             "s_pos": _js(s_pos), "s_neg": _js(s_neg), "error_detail": _js(det),
         })
 
+    # ECGE-06: omission is decided once for the whole type. omission_pool() falls back to the secondary codes
+    # only when the primary-tier (MI / ischemia / injury) variants of the whole pool are below min_per_error_type.
+    # omission() draws nothing from rng; without the fallback the random stream of the other types is unchanged.
+    # Every omission detail carries omission_tier and code_group (E2 reports the secondary tier apart).
+    omission_variants = omission_pool(structs, rng) if "omission" in DIAGNOSTIC_FUNCS else {}
+    tiers = Counter(d.get("omission_tier") for v in omission_variants.values() for _, d in v)
+    if tiers.get("secondary"):
+        print(f"[info] omission: primary-tier variants below {cfg['min_per_error_type']} for the whole type -> "
+              f"secondary codes used on ECGs without a primary code ({dict(tiers)}); reported separately in E2")
     for eid in tqdm(sorted(structs), desc="diagnostic errors"):
         s = structs[eid]
         for et, fn in DIAGNOSTIC_FUNCS.items():
-            variants = fn(s, rng)
+            variants = omission_variants[eid] if et == "omission" else fn(s, rng)
             rng.shuffle(variants)
             for k, (sn, det) in enumerate(variants[: cfg["max_variants_per_ecg_per_type"]]):
                 add(eid, k, s, sn, det)

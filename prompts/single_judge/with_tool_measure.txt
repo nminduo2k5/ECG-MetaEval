@@ -2,9 +2,9 @@ Step 1 of 2. Extract the numeric measurements of two ECG reports and normalise t
 a program will compare the numbers.
 
 For each report give each field as a plain number in the standard unit: HR in bpm; PR, QRS, QT, QTc in ms
-(0.096 s -> 96); AXIS in degrees with sign. Use null when a field is not reported. Synonyms: "ventricular
-rate"/"rate" -> HR; "PQ" -> PR; "corrected QT" -> QTc; "QRS duration/width" -> QRS; "frontal plane axis",
-"QRS axis", "electrical axis" -> AXIS.
+(0.096 s -> 96); AXIS in degrees with sign. Use null when a field is not reported. If a field is reported
+twice with different values, use the first. Synonyms: "ventricular rate"/"rate" -> HR; "PQ" -> PR;
+"corrected QT" -> QTc; "QRS duration/width" -> QRS; "frontal plane axis", "QRS axis", "electrical axis" -> AXIS.
 
 Return only JSON:
 {"reference": {"HR": ..., "PR": ..., "QRS": ..., "QT": ..., "QTc": ..., "AXIS": ...},

@@ -44,7 +44,9 @@ def thresholds_text() -> str:
 
 def tolerances_text() -> str:
     t = thresholds()["tolerances"]
-    return f"PR ±{t['PR']} ms, QRS ±{t['QRS']} ms, QT/QTc ±{t['QTc']} ms, HR ±{t['HR']} bpm, AXIS ±{t['AXIS']}°"
+    # QT and QTc each get their own tolerance, as in levels.classify_change (same value today, 25 ms)
+    return (f"PR ±{t['PR']} ms, QRS ±{t['QRS']} ms, QT ±{t['QT']} ms, QTc ±{t['QTc']} ms, HR ±{t['HR']} bpm, "
+            f"AXIS ±{t['AXIS']}°")
 
 
 # ---------------------------------------------------------------------------- single-judge prompts (METR-01)

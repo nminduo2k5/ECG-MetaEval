@@ -72,6 +72,12 @@ class Stage:
     # repo files the stage's subsets read that must be COMMITTED at HEAD (frozen by the tags, never shipped in an
     # input tar): an untracked splits/eval5000.csv would let a GPU session score a list the tag never saw
     tracked: tuple[str, ...] = ()
+    # env/lock-*.txt the session's venvs install from (scripts/bootstrap_env.sh); preflight WARNs on a held-out stage
+    # (needs rules-frozen) when one is not committed: the venv is then installed unpinned
+    locks: tuple[str, ...] = ("env/lock-gpu.txt",)
+    # METR-09 item 3: every backbone the stage serves needs a successful bench record (stage smoke_e5) on the same GPU
+    # family (outputs/bench/summary_*.jsonl, shipped in the input tar); preflight FAILs otherwise
+    needs_smoke: bool = False
 
 
 def _e5_models() -> tuple[str, ...]:
@@ -89,6 +95,8 @@ def _gen_loads() -> tuple[str, ...]:
 
 
 SPLIT_EVAL5000, SPLIT_DEV_TUNING, SPLIT_E9 = "splits/eval5000.csv", "splits/dev_tuning.csv", "splits/e9.csv"
+LOCK_GPU = "env/lock-gpu.txt"
+SMOKE_STAGE = "smoke_e5"
 
 
 def _medgemma_split() -> str:
@@ -101,10 +109,17 @@ def build_stages() -> dict[str, Stage]:
     gpu_only = "ECGMETA_GPU_ONLY=1"
     e5 = _e5_models()
     gen = _gen_loads()
+    bench_e5 = " ".join(m.split(".", 1)[1] for m in e5)
     st = [
         Stage("smoke", (f"{gpu_only} bash scripts/gpu_queue_A.sh bench",), ("bench",), ANY_GPU,
               models=("judges.main",), hours=(0.5, 1.0),
-              note="bench of the backbones on dev pilot pairs only (BENCH_MODELS, default main) -> outputs/bench/"),
+              note="bench of the main judge on dev pilot pairs only -> outputs/bench/ (speed, GPU-hour estimate)"),
+        # METR-09 item 3: every E5 backbone loads and answers on the E5 GPU family before E5 (the e5 / e9_backbones
+        # preflight reads these records). BENCH_MODELS narrows the list (e.g. a re-run of one backbone).
+        Stage("smoke_e5", (f'{gpu_only} BENCH_MODELS="${{BENCH_MODELS:-{bench_e5}}}" bash scripts/gpu_queue_A.sh bench',),
+              ("bench",), JUDGE, models=e5, hours=(1.5, 4.0),
+              note=f"bench of the E5 backbones ({bench_e5}) on dev pilot pairs only -> outputs/bench/; "
+                   "the record e5 / e9_backbones need (same GPU family)"),
         Stage("gen_pilot20", (f"{gpu_only} bash scripts/gpu_queue_B.sh pilot",), ("records_e9", "gen_inputs"),
               FP16_OK, loads=gen, state_dirs=COMMON_STATE + GEN_STATE, hours=(0.5, 2.0),
               note="4 ECG per superclass of splits/e9.csv x 3 generators: seconds per report + sanity check"),
@@ -128,24 +143,29 @@ def build_stages() -> dict[str, Stage]:
         Stage("rubrics_main", (f"{gpu_only} bash scripts/gpu_queue_A.sh 6",), ("pairs",), JUDGE,
               models=("judges.main",), needs_tags=(RULES_TAG,), hours=(14.0, 48.0)),
         Stage("transfer_ratescore", (f"{gpu_only} A7_PARTS=ratescore bash scripts/gpu_queue_A.sh 7",), ("pairs",),
-              ANY_GPU, loads=("transfer_metrics.ratescore",), needs_tags=(RULES_TAG,), hours=(2.0, 4.0)),
+              ANY_GPU, loads=("transfer_metrics.ratescore",), needs_tags=(RULES_TAG,), hours=(2.0, 4.0),
+              locks=(LOCK_GPU, "env/lock-ratescore.txt")),
         Stage("transfer_crimson", (f"{gpu_only} A7_PARTS=crimson bash scripts/gpu_queue_A.sh 7",), ("pairs",), BF16,
-              loads=("transfer_metrics.crimson",), needs_tags=(RULES_TAG,), hours=(4.0, 14.0)),
+              loads=("transfer_metrics.crimson",), needs_tags=(RULES_TAG,), hours=(4.0, 14.0),
+              locks=(LOCK_GPU, "env/lock-crimson.txt")),
         Stage("transfer_green", (f"{gpu_only} A7_PARTS=green bash scripts/gpu_queue_A.sh 7",), ("pairs",), BF16,
-              loads=("transfer_metrics.green",), needs_tags=(RULES_TAG,), hours=(25.0, 50.0)),
+              loads=("transfer_metrics.green",), needs_tags=(RULES_TAG,), hours=(25.0, 50.0),
+              locks=(LOCK_GPU, "env/lock-green.txt")),
         Stage("judge_tune", (f"{gpu_only} bash scripts/gpu_queue_A.sh 8",), ("pairs",), JUDGE,
               models=("judges.main",), hours=(1.7, 3.0), tracked=(SPLIT_DEV_TUNING,),
               note="dev_tuning only (dev ECG x dev error types); one bundle per tuning round"),
         Stage("judges_heldout", (f"{gpu_only} bash scripts/gpu_queue_A.sh 9",), ("pairs", "extractor_b"), JUDGE,
               models=("judges.main",), needs_tags=(RULES_TAG, JUDGE_TAG), hours=(7.6, 15.0),
               tracked=(SPLIT_EVAL5000, SPLIT_DEV_TUNING, SPLIT_E9)),
-        Stage("e5", (f"{gpu_only} bash scripts/gpu_queue_B.sh 10",), ("pairs",), JUDGE, models=e5,
-              needs_tags=(RULES_TAG,), hours=(25.0, 45.0),
-              tracked=(SPLIT_EVAL5000, SPLIT_DEV_TUNING, SPLIT_E9, _medgemma_split()),
+        # pairs_e9_e5 / pairs_e9: the E9 reports must already be in pairs.parquet (gen_e9 -> collect ->
+        # 10_build_pairs -> re-pack) before the --subset e9 step; smoke_records: the smoke_e5 bench summaries
+        Stage("e5", (f"{gpu_only} bash scripts/gpu_queue_B.sh 10",), ("pairs", "pairs_e9_e5", "smoke_records"), JUDGE,
+              models=e5, needs_tags=(RULES_TAG,), hours=(25.0, 45.0),
+              tracked=(SPLIT_EVAL5000, SPLIT_DEV_TUNING, SPLIT_E9, _medgemma_split()), needs_smoke=True,
               note="reduced E5: main x3 runs, other backbones run0, MedGemma on splits/e5_medgemma.csv; "
-                   "E9 subset (rubrics, run0) on the same server"),
-        Stage("e9_backbones", (f"{gpu_only} bash scripts/gpu_queue_B.sh e9",), ("pairs",), JUDGE, models=e5,
-              needs_tags=(RULES_TAG,), hours=(1.0, 3.0), tracked=(SPLIT_E9,),
+                   "E9 subset (rubrics, run0) on the same server (E9_WITH_E5=0: skip it, also when packing)"),
+        Stage("e9_backbones", (f"{gpu_only} bash scripts/gpu_queue_B.sh e9",), ("pairs", "pairs_e9", "smoke_records"),
+              JUDGE, models=e5, needs_tags=(RULES_TAG,), hours=(1.0, 3.0), tracked=(SPLIT_E9,), needs_smoke=True,
               note="H5: rubrics on the E9 reports (dataset e7, real, splits/e9.csv) for every E5 backbone, run0"),
     ]
     return {s.name: s for s in st}
@@ -236,10 +256,37 @@ def _glob(rel_pattern: str) -> list[Path]:
     return sorted(p for p in REPO_ROOT.glob(rel_pattern) if p.is_file())
 
 
+def e9_report_counts(pairs_path: Path | None = None, e9_csv: Path | None = None) -> dict[str, int]:
+    """model -> number of splits/e9.csv ECGs with a real-condition report in pairs.parquet (dataset e7): what
+    11_run_metric.py --subset e9 scores. Empty until gen_e9 -> 09_generate_reports.py collect -> 10_build_pairs.py."""
+    import pandas as pd
+
+    p = pd.read_parquet(pairs_path or PATHS.outputs_dir / "pairs.parquet", columns=["dataset", "which", "ecg_id"])
+    ids = set(int(x) for x in pd.read_csv(e9_csv or PATHS.splits_dir / "e9.csv")["ecg_id"])
+    p = p[p["dataset"] == "e7"]
+    parts = p["which"].astype(str).str.split("|", n=1)
+    real = p[(parts.str[1] == "real") & p["ecg_id"].astype(int).isin(ids)]
+    return {str(k): int(v) for k, v in real.groupby(parts[real.index].str[0])["ecg_id"].nunique().items()}
+
+
+def _pairs_with_e9(honour_switch: bool) -> list[Path]:
+    """pairs.parquet, counted present only once it holds the E9 reports (order: gen_e9 -> collect -> 10_build_pairs
+    -> re-pack, then e5 / e9_backbones). honour_switch: E9_WITH_E5=0 (e5 without its E9 step) skips the check."""
+    path = PATHS.outputs_dir / "pairs.parquet"
+    if not path.is_file() or (honour_switch and os.environ.get("E9_WITH_E5", "1") == "0"):
+        return [path]
+    if not e9_report_counts(path):
+        raise FileNotFoundError("outputs/pairs.parquet holds no E9 report (dataset e7, condition real, splits/e9.csv): "
+                                "run gen_e9, then 09_generate_reports.py collect, 10_build_pairs.py, and re-pack")
+    return [path]
+
+
 # group -> (required, resolver). Optional groups contribute what exists.
 INPUT_GROUPS: dict[str, tuple[bool, Callable[[], list[Path]]]] = {
     "core": (True, lambda: [PATHS.ptbxl_dir / "ptbxl_database.csv", PATHS.ptbxl_dir / "scp_statements.csv"]),
     "pairs": (True, lambda: [PATHS.outputs_dir / "pairs.parquet"]),
+    "pairs_e9": (True, lambda: _pairs_with_e9(False)),
+    "pairs_e9_e5": (True, lambda: _pairs_with_e9(True)),
     "extractor_b": (True, lambda: _glob("checkpoints/extractor_b/**/*") + _glob("checkpoints/f1_ecgbert_repro/**/*")),
     "llm_pending": (True, lambda: [PATHS.ecgerr_dir / "llm_pending.parquet"]),
     "llm_pending_pilot": (True, lambda: [PATHS.ecgerr_dir / "llm_pending_pilot.parquet"]),
@@ -253,6 +300,8 @@ INPUT_GROUPS: dict[str, tuple[bool, Callable[[], list[Path]]]] = {
     "structured": (True, lambda: _glob("ecgerr/structured.jsonl")),
     # dev-only pilot pairs for the bench (scripts/bench_vllm.py refuses held-out ECGs)
     "bench": (False, lambda: _glob("ecgerr/all_generated_pilot.parquet") + _glob("outputs/bench/pilot_pairs.parquet")),
+    # bench summaries of the smoke stages (synced home by sync_home.py); the e5 / e9_backbones preflight reads them
+    "smoke_records": (False, lambda: sorted((PATHS.outputs_dir / "bench").glob("summary_*.jsonl"))),
 }
 
 
@@ -276,13 +325,13 @@ def stage_inputs(name: str) -> tuple[list[str], list[str]]:
     return sorted(dict.fromkeys(present)), sorted(dict.fromkeys(missing))
 
 
-def untracked_files(name: str, repo: Path | None = None) -> list[str]:
-    """`tracked` files of a stage that are missing or not committed at HEAD (git ls-files + diff against HEAD)."""
+def _not_committed(rels: Iterable[str], repo: Path | None = None) -> list[str]:
+    """Files of `rels` that are missing or not committed at HEAD (git ls-files + diff against HEAD)."""
     import subprocess
 
     repo = Path(repo or REPO_ROOT)
     bad = []
-    for rel in get_stage(name).tracked:
+    for rel in rels:
         if not (repo / rel).is_file():
             bad.append(f"{rel} (missing)")
             continue
@@ -294,6 +343,84 @@ def untracked_files(name: str, repo: Path | None = None) -> list[str]:
         if changed.returncode != 0:
             bad.append(f"{rel} (differs from HEAD)")
     return bad
+
+
+def untracked_files(name: str, repo: Path | None = None) -> list[str]:
+    """`tracked` files of a stage that are missing or not committed at HEAD."""
+    return _not_committed(get_stage(name).tracked, repo)
+
+
+def uncommitted_locks(name: str, repo: Path | None = None) -> list[str]:
+    """env/lock-*.txt of a stage that are missing or not committed (the venv would be installed unpinned)."""
+    return _not_committed(get_stage(name).locks, repo)
+
+
+# ---------------------------------------------------------------- smoke records (METR-09 item 3)
+def e5_backbones_for_run(env=None) -> list[str]:
+    """Judge keys a gpu_queue_B.sh step 10 / e9 run serves: $E5_BACKBONES, else the models.yaml default (the same
+    list as the queue: e5_backbones + e5_compression_pair, main included)."""
+    env = os.environ if env is None else env
+    given = str(env.get("E5_BACKBONES") or "").split()
+    return given or [m.split(".", 1)[1] for m in _e5_models()]
+
+
+def smoke_records(bench_dir: Path | str | None = None) -> list[dict]:
+    """Rows of outputs/bench/summary_*.jsonl (scripts/bench_vllm.py), each tagged with its file name (_file)."""
+    d = Path(bench_dir) if bench_dir else PATHS.outputs_dir / "bench"
+    rows = []
+    for p in sorted(d.glob("summary_*.jsonl")):
+        for line in p.read_text(encoding="utf-8").splitlines():
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(r, dict):
+                rows.append({**r, "_file": p.name})
+    return rows
+
+
+def _row_family(row: dict) -> str | None:
+    """GPU family of a bench row: last field of its numerics class, else the family of its profile."""
+    num = str(row.get("numerics") or "")
+    if num.count("/") >= 3:
+        return num.rsplit("/", 1)[1]
+    try:
+        from .runtime import get_profile
+
+        return get_profile(str(row.get("profile")))["gpu_family"]
+    except Exception:  # noqa: BLE001  (unknown or missing profile)
+        return None
+
+
+def smoke_ok(backbone: str, family: str, rows: list[dict]) -> tuple[bool, str]:
+    """A successful smoke of `backbone` on `family`: one summary file whose rows for that backbone all ran on that
+    GPU family and answered every call (n_calls > 0 and n_ok == n_calls). Returns (ok, evidence or reasons)."""
+    by_file: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("role") == backbone:
+            by_file.setdefault(r["_file"], []).append(r)
+    seen = []
+    for f, rs in sorted(by_file.items(), reverse=True):          # newest first (UTC in the file name)
+        fams = {_row_family(r) for r in rs}
+        calls_ok = all(int(r.get("n_calls") or 0) > 0 and int(r.get("n_ok") or 0) == int(r.get("n_calls") or 0)
+                       for r in rs)
+        if fams == {family} and calls_ok:
+            return True, f"{f} ({rs[0].get('numerics')})"
+        seen.append(f"{f}: family {'/'.join(sorted(map(str, fams)))}, {'all calls ok' if calls_ok else 'calls failed'}")
+    return False, "; ".join(seen) or "no bench record"
+
+
+def missing_smoke(name: str, family: str, env=None, bench_dir: Path | str | None = None) -> dict[str, str]:
+    """backbone -> reason, for every backbone the stage serves without a successful smoke on `family`."""
+    if not get_stage(name).needs_smoke:
+        return {}
+    rows = smoke_records(bench_dir)
+    out = {}
+    for bb in e5_backbones_for_run(env):
+        ok, why = smoke_ok(bb, family, rows)
+        if not ok:
+            out[bb] = why
+    return out
 
 
 # ---------------------------------------------------------------- state directories

@@ -2,6 +2,19 @@
 
 Các giá trị đề xuất trong kế hoạch (dung sai trục ±15° và nhịp tim ±5 bpm; cách chọn ngưỡng FAR; ánh xạ L0/L1/L2 → mức nghiêm trọng; trọng số 3/2/1; định nghĩa ngân sách với temperature 0,7) **đã duyệt ngày 03/12/2026**.
 
+Cùng ngày 03/12/2026, thầy duyệt mục 1–7 của phần "Việc cần thầy quyết" (mục 14 của file kế hoạch `ECG-MetaEval_Viec_can_lam_den_20-12.md`), "theo đúng đề xuất trong file":
+1. phạm vi làm đủ đề cương đến 20/12 và lịch GPU;
+2. nguồn số đo chính PTB-XL+, MIMIC-IV-ECG làm kiểm chứng ngoài;
+3. dung sai và ngưỡng, nhất là trục và nhịp tim;
+4. ánh xạ L0/L1/L2 → mức nghiêm trọng; trọng số critical/significant/minor;
+5. cách chọn ngưỡng FAR trên dev;
+6. danh sách ~15 metric cuối;
+7. biên ±0,02 cho H7a; định nghĩa ngân sách (số lần gọi, trần token, temperature các lần lặp).
+
+Mục 8 (người gán nhãn thứ hai và bác sĩ phân xử E9) và mục 9 (thứ tự tạp chí) chưa có kết quả ghi lại; xem việc mở trong LOG.md. Các chỗ lệch sau ngày duyệt ghi ở mục 16 (ví dụ E5 rút gọn).
+
+Từ 06/12/2026: thầy đã duyệt đề cương. Mỗi câu hỏi còn mở trong file này do nhóm quyết; ngày quyết ghi cạnh từng câu, rồi báo thầy. Nhãn đánh dấu câu hỏi mở giữ nguyên cho tới khi nhóm quyết câu đó.
+
 File này được commit và gắn tag `rules-frozen` **trước** khi bất kỳ metric nào chạy trên ECG held-out (quy tắc vàng 1), rồi tải lên OSF. Mọi giá trị số dưới đây lấy từ `configs/*.yaml`; code chỉ đọc giá trị từ các file đó. Sau khi gắn tag, mọi thay đổi chỉ được ghi vào mục **Sai lệch so với kế hoạch** ở cuối file, kèm ngày và lý do.
 
 Mốc cố định quy tắc trong đề cương là 04/12/2026. Mốc này đã lùi sang ngày gắn tag, chưa định (mục 16).
@@ -57,7 +70,7 @@ Các file chia dữ liệu nằm trong `splits/`, do `scripts/03_make_splits.py`
 |---|---|
 | `dev.csv`, `heldout.csv` | Tập gốc fold 9–10, ~400 ECG mỗi siêu lớp (NORM, MI, STTC, CD, HYP). ECG phải có mã SCP và ít nhất một trường số đo khớp. Chia 50/50 bằng `StratifiedGroupKFold` theo `patient_id`, phân tầng theo siêu lớp; không bệnh nhân nào nằm ở cả hai nửa (code có assert). Siêu lớp chính = `diagnostic_class` của mã chẩn đoán có likelihood cao nhất. Lấy `min(400, số ECG đủ điều kiện)` mỗi siêu lớp. Kết quả 04/12: 1.852 ECG (dev 913 / held-out 939). HYP chỉ có 252 ECG fold 9–10 mang siêu lớp chính HYP nên lấy cả 252; bốn siêu lớp kia đủ 400. |
 | `e7.csv`, `e9.csv`, `e7_swap.csv` | 1.000 ECG fold 10; 100 ECG E9 thuộc nửa held-out (phân tầng siêu lớp); mỗi ECG E7 ghép cố định với một ECG E7 của bệnh nhân khác |
-| `mimic_dev.csv`, `mimic_heldout.csv` | 1.000 bản ghi có QRS, nhịp tim hợp lệ và báo cáo máy, mỗi bệnh nhân một bản ghi, chia 50/50 theo `subject_id` |
+| `mimic_dev.csv`, `mimic_heldout.csv` | 1.000 bản ghi có QRS, nhịp tim hợp lệ và báo cáo máy, mỗi bệnh nhân một bản ghi, chia 50/50 theo `subject_id`. Code chỉ đòi QRS và nhịp tim hợp lệ (`make_mimic_splits` trong `src/ecgmeta/splits.py`), không đòi đủ 5 trường của E4. Số bản ghi có giá trị hợp lệ từng trường (`mimic.derive_measurements`; đếm ngày 06/12 trên bộ chia 04/12, chỉ đếm, không chấm metric): dev 500 bản ghi, HR / QRS / QT / QTc / trục 500, PR 428; held-out 500 bản ghi, HR / QRS / QT / QTc 500, trục 498, PR 431. Vì vậy E4-MIMIC của PR và trục có n nhỏ hơn. Số bản ghi đủ điều kiện sinh lỗi số đo còn ít hơn nữa, vì luật loại trừ ở mục 5.1. |
 | `e8.csv` | ECG trong tập gốc có báo cáo gốc tiếng Đức (langdetect trên báo cáo đã làm sạch, xác suất ≥ 0,90), trừ báo cáo bị cắt cụt ở 255 ký tự (quyết định 18). Kết quả 04/12: 429 ECG (dev 216, held-out 213). |
 | `eval5000.csv` | 5.000 bộ ba trên ECG held-out, phân tầng theo loại lỗi × cách hiện thực hóa; E5 và E6 dùng chung |
 | `dev_tuning.csv` | ~1.000 bộ ba thuộc ECG dev ∩ loại lỗi dev, dùng để chỉnh ECGJudge |
@@ -287,16 +300,16 @@ Sao từ mục 7.3 của đề cương; viết lại ngày 06/12/2026 sau khi r�
 - **Họ 2** (đề cương 7.3): ECGJudge so với 4 đối chứng trong từng ô (nhóm lỗi × cách hiện thực hóa), chỉ trên loại lỗi held-out. Mỗi ô là một họ Holm gồm 4 giá trị p (`E6_family2_cells`). H6 đọc từ các ô của template và ngân hàng câu: ủng hộ khi đạt ở mọi ô; đạt ở một số ô thì ghi "ủng hộ một phần (k/n)".
   > **Câu hỏi, chờ thầy:** (1) "Nhóm lỗi" là cột Nhóm của Bảng 13 (đang dùng, `family2_group_col: group_vi`) hay nhóm dev/held-out (`error_split`)? (2) H6 đòi mọi ô đều đạt (đang dùng, `family2_scope: group_x_realization`) hay chỉ xét hiệu gộp (`pooled`: một họ gồm 4 so sánh gộp trên loại lỗi held-out và 2 phép H7b)? Mỗi ô chỉ có khoảng 128–256 bộ ba, nên lời khẳng định đủ lực ở L482 (500–1.000 bộ ba mỗi loại) không áp vào cấp ô. (3) H6 chỉ đọc các ô template + ngân hàng câu (đang dùng, `h6_main_realizations`) hay cả LLM?
 - **H7a**: TOST giữa ECGJudge và Struct-Rule trên phần template, biên ±0,02. Tương đương khi CI 90% (percentile 5–95) nằm trọn trong [−0,02; 0,02]. Ở mức từng loại lỗi chỉ báo mô tả, không kiểm định (`E6_H7a_by_type`).
-  - **Quy tắc chạy thử** (đề cương L482): sau pilot ECGJudge trên dev, tính nửa độ rộng CI 90% của D_p(ECGJudge) − D_p(Struct-Rule) trên phần template của `dev_tuning`. Quy về số bộ ba template của eval5000: nửa độ rộng × √(n_dev / n_template_eval). Nếu kết quả > 0,02 thì tăng `eval_set.n` lên `eval_set.n` × n_cần / n_template_eval, với n_cần = n_dev × (nửa độ rộng / 0,02)², trước tag `judge-frozen`. Hàm `e6.precision_check()`; kết quả ghi vào LOG.md. Đây là ước lượng thô (phương sai trên loại lỗi held-out có thể khác). **Câu hỏi, chờ thầy:** mức trần khi tăng `eval_set.n` (theo ngân sách GPU).
+  - **Quy tắc chạy thử** (đề cương L482): sau pilot ECGJudge trên dev, tính nửa độ rộng CI 90% của D_p(ECGJudge) − D_p(Struct-Rule) trên phần template của `dev_tuning`. Quy về số bộ ba template của eval5000: nửa độ rộng × √(n_dev / n_template_eval). Nếu kết quả > 0,02 thì tăng `eval_set.n` lên `eval_set.n` × n_cần / n_template_eval, với n_cần = n_dev × (nửa độ rộng / 0,02)², trước tag `judge-frozen`. Hàm `e6.precision_check()`, chạy bằng `python scripts/12_analyze.py e6-precision` (bước trước `judge-frozen` ở mục 8.3 của file kế hoạch); kết quả ghi vào LOG.md và vào ngay dưới điểm này. `splits/` và `configs/` khóa ở tag `rules-frozen`, nên bước này nên chạy trước tag đó; nếu chạy sau, việc tăng `eval_set.n` ghi vào mục 16 kèm tag mới có ngày. Đây là ước lượng thô (phương sai trên loại lỗi held-out có thể khác). **Câu hỏi, chờ thầy:** mức trần khi tăng `eval_set.n` (theo ngân sách GPU).
 - **H7b** (đề cương L487): như H6 nhưng so với Struct-Rule. Đạt khi hiệu ≥ 0,05 D_p và p (Holm, họ 2) < 0,05, trên ECG held-out ∩ loại lỗi held-out, ở phần ngân hàng câu và phần LLM. Nếu không đạt, bài ghi "luật tất định là đủ cho phần lớn loại lỗi".
   > **Câu hỏi, chờ thầy:** H7b đạt khi phần gộp ngân hàng câu + LLM đạt, hay phải đạt riêng từng phần (đang dùng, `h7b_require_each_part: true`)?
-- Struct-Rule gần trần trên 4 loại lỗi số đo và contradiction ở mọi cách hiện thực hóa (quyết định 30). Đọc H7a/H7b trên 5 loại này là mức trần.
+- Struct-Rule gần trần trên 4 loại lỗi số đo và contradiction ở mọi cách hiện thực hóa (quyết định 30). Trong lúc câu hỏi của quyết định 30 còn mở, đọc H7a/H7b trên 5 loại này là mức trần.
 
 ### 9.4. Các giả thuyết H1–H5, H8, H9
 
 - **H1**: metric chữ (BLEU-4, ROUGE-L, METEOR, CIDEr-D) "gần 0,5" trên lỗi đổi bệnh (rhythm_sub, bbb_swap, avb_grade, mi_location) và lỗi số đo (interval, qtc, axis, hr), nghĩa là CI 95% chứa 0,5 hoặc |D_p − 0,5| ≤ 0,05. Metric nhãn (SCP-label F1, F1-ECGBERT, CE-F1) phát hiện được rhythm_sub, bbb_swap, avb_grade nhưng không phát hiện được 4 loại số đo và mi_location. Cả hai vế phải đúng ở mọi ô, trên template và ngân hàng câu. **Câu hỏi, chờ thầy:** định nghĩa "gần 0,5"; "lỗi đổi bệnh" có tính omission / fabrication không (`h1_diagnostic_types`)?
-- **H2**: ủng hộ khi không metric nào ngoài Struct-Rule và ECGJudge (trong FINAL_METRICS) có τb ≥ 0,5. Nếu chọn cận dưới CI mà E3 chưa có cột CI thì kết quả là "chưa đủ dữ liệu". **Câu hỏi, chờ thầy:** quyết theo ước lượng điểm (đang dùng) hay cận dưới CI 95% (`h2_decide_on`)?
-- **H3**: (a) FAR của họ metric chữ cao nhất: mặc định so FAR trung bình của họ chữ với FAR trung bình của mọi họ khác (`h3_highest_rule: family_mean`); `every_metric` = FAR thấp nhất của metric chữ > FAR cao nhất của mọi metric khác. (b) Mọi LLM-judge 8B (Report Score, GEM, DeepECG-Tok, ECG-LLM, main/run0) có FAR > 0,1. Xét trên template và ngân hàng câu. **Câu hỏi, chờ thầy:** danh sách "LLM-judge cỡ 8B" và cách hiểu "cao nhất".
+- **H2**: ủng hộ khi không metric nào ngoài Struct-Rule và ECGJudge (trong FINAL_METRICS) có τb ≥ 0,5. Nếu chọn cận dưới CI mà bảng E3 thiếu cột CI thì kết quả là "chưa đủ dữ liệu". **Câu hỏi, chờ thầy:** quyết theo ước lượng điểm (đang dùng) hay cận dưới CI 95% (`h2_decide_on`)?
+- **H3**: (a) FAR của họ metric chữ cao nhất: mặc định so FAR trung bình của họ chữ với FAR trung bình của mọi họ khác (`h3_highest_rule: family_mean`); `every_metric` = FAR thấp nhất của metric chữ > FAR cao nhất của mọi metric khác. (b) Mọi LLM-judge 8B (Report Score, GEM, DeepECG-Tok, ECG-LLM, chấm bằng backbone chính, `main/run0`) có FAR > 0,1. Xét trên template và ngân hàng câu. **Câu hỏi, chờ thầy:** danh sách "LLM-judge cỡ 8B" và cách hiểu "cao nhất".
 - **H4** (PTB-XL, held-out): (a) mỗi metric chữ: |tỷ lệ phạt L0 (tụt ≥ δ) − D_p(L2)| ≤ 0,10; (b) mỗi metric nhãn: D_p(L1) và D_p(L2) gần 0,5 như H1, và tỷ lệ phạt L0 ≤ 0,05; (c) mỗi LLM-judge 8B: D_p ở |Δ| lớn nhất − D_p ở |Δ| nhỏ nhất ≥ 0,10 (trung bình qua các trường, gộp L1 và L2), và D_p ở |Δ| nhỏ nhất < 0,8. **Câu hỏi, chờ thầy:** ba ngưỡng 0,10 / 0,05 / 0,10.
 - **H5** (đề cương L300), ba vế:
   1. Lớn hơn thì nhạy hơn: trên mọi rubric, hiệu ghép cặp D_p 14B − 8B và 30B − 14B (trên các bộ ba cả hai backbone cùng chấm) đều có cận dưới CI 95% > 0. Nhưng chưa đủ với lỗi số đo: D_p trên lỗi số đo (interval, qtc, axis, hr) của backbone tổng quát lớn nhất vẫn < 0,8.
@@ -345,7 +358,7 @@ JSON hỏng thì thử lại 1 lần. Nếu vẫn hỏng, tính như "không ph�
 | 4 | CIDEr-D | Chữ | Cài đặt CIDEr-D (σ = 6, n = 4), IDF trên toàn tập tham chiếu (ECGErr, MIMIC, E7) |
 | 5 | BERTScore | Nhúng | BiomedBERT (`microsoft/BiomedNLP-BiomedBERT-base-uncased-abstract-fulltext`), layer 12, F1; `FacebookAI/xlm-roberta-large` (layer 17) cho E8 |
 | 6 | SCP-label F1 | Nhãn | Bộ trích B → F1 giữa tập mã |
-| 7 | F1-ECGBERT (bản tái tạo nếu không có trọng số gốc) | Nhãn | Một encoder, một đầu đa nhãn trên hợp 4 nhóm nhãn superclass/subclass/rhythm/form (mục 16) |
+| 7 | F1-ECGBERT (bản tái tạo nếu không có trọng số gốc) | Nhãn | Một encoder, một đầu đa nhãn trên hợp 4 nhóm nhãn superclass/subclass/rhythm/form (mục 16). Thư xin trọng số gốc gửi tác giả ECG-LENS: repo chưa có ghi nhận đã gửi (ngày, người nhận, trả lời); việc mở ở LOG.md 06/12 |
 | 8 | CE-F1 kiểu ECG-Chat (bản tái tạo) | Nhãn | Backbone chính gán mã PTB-XL cho từng báo cáo (một lần mỗi văn bản). Mã được xếp vào Disease (40) / Form (19) / Rhythm (12) theo Bảng II của bài. F1 từng nhóm rồi lấy trung bình |
 | 9 | Report Score (PULSE, ECG-Bench) | Judge ECG | Prompt gốc `report_eval_prompt` + khung đầu vào của `eval_report.py`, JSON mode, backbone mở. Điểm = trung bình Score các khía cạnh × 10 (0–100), lưu ở thang 0–1 |
 | 10 | Rubric Grounded ECG Understanding (GEM, ECG-R1) | Judge ECG | Prompt gốc của GEM gửi nguyên (tiêu chí 1–3 trùng từng chữ với ECG-R1). Điểm = DiagnosisAccuracy (quyết định 21); 8 tiêu chí lưu trong raw |
@@ -691,6 +704,12 @@ Các quyết định này cố định cùng file quy tắc.
     - Đề cương đòi mô hình viết lại khác họ với mọi judge. GREEN là LLM-judge trong Bảng 15, chạy trên RadLlama2-7b (nền Llama 2), cùng họ Llama với mô hình viết lại chính Llama-3.1. CRIMSON (medgemma-4b) cùng họ Gemma với MedGemma 27B, không trùng mô hình viết lại.
     - Tạm thời giữ Llama-3.1 làm mô hình viết lại chính theo ngoại lệ này, để chạy được phần LLM của pilot. GREEN trên phần LLM được báo tách theo mô hình viết lại; tập con Mistral là phép so sạch.
     - **Câu hỏi, chờ thầy:** quy tắc họ có áp cho GREEN không? Nếu có, đổi mô hình viết lại chính sang họ không judge nào dùng (vd Mistral làm chính, thêm một họ khác cho tập con tự ưu tiên), hay giữ Llama với ngoại lệ đã ghi và loại điểm GREEN trên phần LLM khỏi kết luận? Nếu đổi thì phải chạy lại phần LLM viết lại.
+35. **Phiên bản tham chiếu thứ ba: báo cáo gốc PTB-XL** (rà đề cương DATA-07).
+    - Đề cương (mục 7.1 "Tập dữ liệu làm việc", L427) ghi ba phiên bản tham chiếu cho mỗi ECG: template (chuẩn chính), ngân hàng câu thật, và báo cáo gốc PTB-XL (phân tích phụ). Code chỉ dựng hai phiên bản đầu cho pool. Báo cáo gốc chỉ dùng ở E8, làm R_de (quyết định 10).
+    - Lý do có thể bỏ phiên bản thứ ba:
+      - phần lớn báo cáo gốc không phải tiếng Anh. Đề cương ghi "khoảng 71% tiếng Đức và 28% tiếng Anh" theo draft, chưa đối chiếu. Số đo của repo thấp hơn: 41,6% tiếng Đức trên toàn PTB-XL, 30,6% tiếng Đức và 39,9% tiếng Anh ở fold 9–10; nhóm "khác" còn chứa một phần tiếng Đức (mục 15, kiểm tra 2);
+      - cột `report` bị cắt ở 255 ký tự: 535 báo cáo dài đúng 255 ký tự và dừng giữa câu (quyết định 18).
+    - **Câu hỏi, chờ thầy:** chọn (a) bỏ phiên bản thứ ba và coi như E8 đã phủ phần này (ghi một dòng vào mục 16), hay (b) thêm R_original cho ECG có báo cáo gốc tiếng Anh (bỏ báo cáo bị cắt cụt), rồi chạy thêm E2 của các metric không dùng GPU trên pool held-out với R này, làm phân tích phụ?
 
 ## 15. Kết quả 3 kiểm tra dữ liệu (04/12)
 

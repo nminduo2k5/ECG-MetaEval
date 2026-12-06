@@ -168,7 +168,7 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   - Chạy lại `python scripts/07_ecgerr.py pilot` (luật bỏ sót đổi), đếm chiều negation / certainty và ghi vào RULES.md quyết định 1, rồi `07_ecgerr.py eval-sets` và `11_run_metric.py --write-medgemma-subset`.
   - Chạy lại vòng chỉnh trên dev cho ba judge đơn (prompt mới) trước `judge-frozen`; sau pilot ECGJudge chạy `12_analyze.py e6-precision` và ghi kết quả vào đây.
   - Lấy văn bản IEC 60601-2-25 và Kligfield 2018; viết rubric mức nghiêm trọng có trích trang AHA (quyết định trong RULES.md mục 6).
-  - Chưa làm: DATA-07 (tham chiếu thứ ba là báo cáo gốc PTB-XL), DATA-12 (MIMIC chỉ đòi QRS, HR), DATA-13 (ghi ngày gửi thư xin trọng số F1-ECGBERT), DATA-16 (người gán nhãn thứ hai của E9), CRIT-01 (nhật ký tìm tài liệu), HYPO-11 phần E2 (δ của mọi metric trên cùng cơ sở).
+  - Chưa làm: HYPO-11 phần E2 (δ của mọi metric trên cùng cơ sở). Các mục DATA-07, 12, 13, 16 và CRIT-01 đã xử lý hoặc chuyển thành việc mở ở mục "Đóng các mục rà đề cương còn lại" bên dưới.
 - **Câu hỏi chờ thầy** (chi tiết ở RULES.md, mỗi câu có chữ "chờ thầy" nên tag bị chặn đến khi trả lời):
   1. Bảng 13: chốt ba ô dev/held-out đề cương để ngỏ (bỏ sót → dev, mức chắc chắn → held-out, sai nhịp tim → dev).
   2. Duyệt thứ tự mức nghiêm trọng thay thế cho phân tích độ nhạy E3 (cột severity_alt, đề xuất của code).
@@ -200,6 +200,25 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
   28. E9: sai_muc có cần mức nghiêm trọng riêng theo họ mã không, và sai_vung ở mã không phải MI tính mức nào?
   29. Quy tắc họ mô hình có áp cho GREEN (nền Llama 2, cùng họ Llama-3.1 viết lại) không: đổi mô hình viết lại chính, hay giữ ngoại lệ FAM-EXC-GREEN và loại GREEN trên phần LLM khỏi kết luận?
   30. Ngân hàng câu dùng câu template tại vị trí lỗi ở avb_grade, negation, 4 loại số đo: thêm câu thật đã kiểm tay, hay cho phần LLM thay vai kiểm tra lại cho các loại này?
+  31. Quyết định 35: phiên bản tham chiếu thứ ba (báo cáo gốc PTB-XL). Bỏ và coi như E8 đã phủ (ghi mục 16), hay thêm R_original cho báo cáo gốc tiếng Anh và chạy thêm E2 các metric không dùng GPU trên pool held-out?
+
+- **Chỉ đạo mới (06/12)**: thầy đã duyệt đề cương. Các câu hỏi còn mở do nhóm quyết, ghi ngày quyết cạnh từng câu, rồi báo thầy. Đã ghi một dòng vào đầu RULES.md. Chưa đổi nhãn câu hỏi nào; nhóm quyết từng câu ở lượt sau.
+
+- **Đóng các mục rà đề cương còn lại (đêm 06/12)**: chỉ sửa tài liệu và `e6.py`; không chạy gì trên ECG held-out hay đầu ra thật; không commit.
+  - HYPO-13: file kế hoạch mục 8.3 có bước kiểm độ chính xác cho H7a trước tag `judge-frozen` (`12_analyze.py e6-precision`). RULES.md mục 9.3 trỏ tới bước này. Thêm một ý: `splits/` và `configs/` khóa ở tag `rules-frozen`, nên tốt nhất chạy bước này trước tag đó; chạy sau thì việc tăng `eval_set.n` phải ghi vào mục 16.
+  - HYPO-16: file kế hoạch (E9) nay ghi "xếp hạng theo −τ thật (âm hơn là tốt hơn)", chỉ cho 17 metric cuối, khớp RULES.md mục 9.4.
+  - METR-12: `e6.py` thêm cột `note` vào `E6_T5` (dòng ablation bỏ agent 2 và agent 3) và bảng `E6_ablation_note` (ghi chú dưới bảng ablation: lỗi loại hr thuộc agent 3). Test: `tests/test_e6_ablation_note.py`.
+  - DATA-12: đếm số bản ghi có giá trị hợp lệ từng trường trong `splits/mimic_*.csv` (chỉ đếm, `mimic.derive_measurements`, không chấm metric). Dev: 500 bản ghi; HR / QRS / QT / QTc / trục 500; PR 428. Held-out: 500 bản ghi; HR / QRS / QT / QTc 500; trục 498; PR 431. Ghi vào RULES.md mục 2, dòng `mimic_*.csv`. Không đổi bộ chia.
+  - DATA-16: đầu RULES.md ghi thầy duyệt mục 1–7 của mục 14 file kế hoạch ngày 03/12/2026 (chép đúng nội dung từng mục).
+  - DATA-07: thêm quyết định 35 vào RULES.md mục 14 (câu hỏi mở, câu 31 ở trên). Đã kiểm số: 71% Đức là số của draft mà đề cương chép lại; số đo của repo là 41,6% Đức (toàn PTB-XL) và 30,6% (fold 9–10), RULES.md mục 15. 535 báo cáo bị cắt ở 255 ký tự (quyết định 18).
+  - CRIT-01: tạo `docs/search_log.md`. File ghi ba đợt tìm tài liệu theo đúng lời đề cương (đợt 1, 2 chỉ biết là "trước 13/11/2026"; đợt 3 ngày 19/11/2026, tìm web tổng quát, sáu nhóm từ khóa), bảng rà hằng tuần đến 15/01/2027 và bảng đợt cuối tuần 11/01/2027. File kế hoạch mục 11 có thêm hai việc này.
+  - ECGE-11: số đếm chiều negation / certainty vẫn chờ chạy lại pilot (RULES.md quyết định 1).
+  - RULES.md mục 9: sửa câu chữ ở ba chỗ (H2: "bảng E3 thiếu cột CI"; H3: bốn rubric chấm bằng backbone chính `main/run0`; mức trần Struct-Rule chỉ áp khi câu hỏi của quyết định 30 còn mở).
+- **Việc mở** (chưa có ghi nhận trong repo; không tự điền):
+  - 👤 Thư xin trọng số F1-ECGBERT gửi tác giả ECG-LENS: LOG.md, RULES.md và git log không có ghi nhận nào là thư đã được gửi. Việc của người dùng: gửi thư (hoặc xác nhận đã gửi), rồi ghi ngày gửi, người nhận và trả lời (hoặc không trả lời) vào đây và cạnh metric #7 ở RULES.md mục 11, trước tag `rules-frozen`.
+  - 👤 Người gán nhãn thứ hai của E9 và bác sĩ tim mạch phân xử (mục 8 trong mục 14 file kế hoạch): repo chưa ghi ai, cũng chưa ghi buổi họp 04/12 có diễn ra hay không. Cần ghi ai làm, ngày xác nhận, và có mời được bác sĩ phân xử không. Nếu không có bác sĩ, quyết định 33 đã có cách thay: thảo luận có ghi biên bản. Phải chốt trước khi bắt đầu gán nhãn E9.
+  - Thứ tự ưu tiên tạp chí (mục 9 trong mục 14 file kế hoạch): chưa ghi; có thể để sau E6, E9.
+  - Rà công trình cạnh tranh hằng tuần: chưa có lượt nào được ghi trong `docs/search_log.md`. Lượt đầu: tuần 07/12/2026.
 
 ## 04/12/2026
 
