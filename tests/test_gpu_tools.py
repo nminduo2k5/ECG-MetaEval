@@ -216,6 +216,9 @@ def test_preflight_checks_on_their_own(tmp_path):
         def model_info(self, hf_id, revision=None, files_metadata=False):
             if "medgemma" in hf_id:
                 raise PermissionError("403 gated")
+
+        def auth_check(self, hf_id):
+            pass
     rep = pf.Report()
     pf.check_hf(rep, S.STAGES["e5"], env={}, api=Api())
     assert any(lv == "WARN" and "HF_TOKEN" in m for lv, _, m in rep.items)
@@ -584,3 +587,23 @@ def test_archive_names_survive_kaggle_upload():
     """Kaggle unpacks an uploaded .tar.gz; pack and notebook_main must agree on a name it leaves alone."""
     pk, nm = _script("pack_for_gpu.py"), _script("notebook_main.py")
     assert pk.ARCHIVE_EXT == nm.ARCHIVE_EXT and not pk.ARCHIVE_EXT.endswith((".gz", ".tgz", ".zip", ".tar"))
+
+
+
+def test_preflight_hf_fails_when_the_gate_is_closed():
+    """model_info succeeds on a gated repo without access; the access itself must be checked (07/12 Llama 403)."""
+    from ecgmeta import stages as S
+
+    pf = _script("preflight.py")
+
+    class Api:
+        def model_info(self, hf_id, revision=None, files_metadata=False):
+            return object()
+
+        def auth_check(self, hf_id):
+            if "Llama" in hf_id:
+                raise PermissionError("GatedRepoError: not in the authorized list")
+    rep = pf.Report()
+    pf.check_hf(rep, S.STAGES["rewrite_pilot"], env={"HF_TOKEN": "x"}, api=Api())
+    fails = [m for lv, _, m in rep.items if lv == "FAIL"]
+    assert len(fails) == 1 and "Llama-3.1-8B-Instruct" in fails[0]

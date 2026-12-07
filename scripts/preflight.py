@@ -230,7 +230,10 @@ def check_hf(rep: Report, stage: S.Stage, env=os.environ, api=None) -> None:
     for ref, hf_id, rev in targets:
         try:
             api.model_info(hf_id, revision=rev, files_metadata=False)
-            rep.ok("hf", f"{ref}: {hf_id}@{str(rev)[:8]} readable")
+            # model_info answers for a gated repo without access (07/12: Llama 3.1 passed here, then the download
+            # got 403); auth_check raises GatedRepoError unless the token's account is on the authorized list
+            api.auth_check(hf_id)
+            rep.ok("hf", f"{ref}: {hf_id}@{str(rev)[:8]} readable, access granted")
         except Exception as e:  # noqa: BLE001  (GatedRepoError, RepositoryNotFoundError, HTTP 401/403)
             rep.fail("hf", f"{ref}: {hf_id}@{str(rev)[:8]}: {type(e).__name__} (request access on the model page "
                            "with the account of HF_TOKEN)")
