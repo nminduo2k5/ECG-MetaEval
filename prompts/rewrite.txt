@@ -1,22 +1,24 @@
 Rewrite the ECG report below as a different cardiologist would word it, while keeping its clinical content identical.
 
-You MAY:
+You may:
 - change the order of the statements, merge short statements or split long ones;
-- change linking words, punctuation and sentence structure;
+- change linking words and sentence structure;
 - switch between a term and its standard abbreviation (for example "sinus rhythm" / "SR", "left bundle branch block" / "LBBB").
 
-You MUST:
-- keep every diagnostic term as a standard ECG term, without explaining it;
-- keep every certainty word exactly (probable, possible, suggests, cannot rule out, consistent with, likely, borderline, ...), and add none;
-- keep every negation as a plain statement, for example "No ST elevation";
-- keep every number and unit, writing each measurement as its name, then the number, then the unit:
-  "Heart rate 76 bpm", "PR 229 ms", "QRS 95 ms", "QTc 453 ms", "QRS axis -58 degrees";
-- keep the same findings: do not add a finding, a normal statement, a reason or an evidence phrase
-  ("as evidenced by", "indicating"), and do not drop any finding.
+Rules:
+1. Every finding keeps its diagnostic term. Do not explain it and do not add words about it.
+2. A finding written without a hedge stays without a hedge. A hedge that is in the report (such as "probable" or "suggestion of") stays with the same finding. Never add a hedge.
+3. A negated finding is written as "No <finding>", for example "No ST elevation".
+4. Each measurement is written as its name, a space, the number and the unit, with no comma or verb between them: "Heart rate 76 bpm", "PR 229 ms", "QRS 95 ms", "QTc 453 ms", "QRS axis -58 degrees". Keep every number with its own measurement. Never add a measurement that is not in the report.
+5. Do not add any finding, normal statement, reason or evidence phrase, and do not drop any finding.
 
-Example
+Example 1
 Report: Sinus rhythm at 72 bpm. Probable inferior myocardial infarction. No ST elevation. PR 182 ms, QRS 96 ms, QTc 441 ms. QRS axis -12 degrees.
-Rewritten: Heart rate 72 bpm, sinus rhythm. QRS axis -12 degrees; PR 182 ms, QRS 96 ms and QTc 441 ms. Probable inferior myocardial infarction. No ST elevation.
+Rewritten: Heart rate 72 bpm, sinus rhythm. QRS axis -12 degrees. PR 182 ms, QRS 96 ms, QTc 441 ms. Probable inferior myocardial infarction. No ST elevation.
+
+Example 2
+Report: SR, heart rate 64 bpm. Left anterior fascicular block. Suggestion of left ventricular hypertrophy. ST segments are not elevated. The QRS duration is 104 ms. The QTc is 428 ms.
+Rewritten: Sinus rhythm. Heart rate 64 bpm. QRS 104 ms, QTc 428 ms. LAFB. Suggestion of LVH. No ST elevation.
 
 Output only the rewritten report, with no title and no comment.
 

@@ -375,3 +375,10 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
 - Sửa thêm trong ngày: `smoke` chỉ chạy trên A100 (judge chính bf16); file gói chuyển đổi đuôi thành `.tar.gz.bin` (Kaggle tự giải nén `.tar.gz`); preflight kiểm quyền tải mô hình bị khóa (`auth_check`).
 - Repo đã lên GitHub (private): https://github.com/nminduo2k5/ECG-MetaEval.
 - Tiếp: chạy lại `rewrite_pilot` với prompt mới; đạt ≥ 80% mỗi ô thì chạy `rewrite`.
+
+## 07/12/2026 (tiếp): pilot với prompt v2, viết prompt v3
+
+- `rewrite_pilot` với prompt v2 (tag `rules-frozen-20261207`): bộ kiểm tra A giữ 23–83% phần LLM mỗi ô (trước: 0–8%); 1/13 ô đạt 80%.
+- Lý do bị loại giờ chủ yếu là lỗi thật của LLM: tự gắn từ chỉ mức chắc chắn ("Inferior MI is likely"; danh sách từ trong prompt v2 gợi ý điều này), tự thêm số đo, gán số sang trường khác; còn vài câu chưa đọc được ("Ventricular rate, 59 bpm", "ST segments not elevated").
+- Prompt v3 (chưa có tag): bỏ danh sách từ chỉ mức chắc chắn, cấm thêm số đo và đổi trường, số đo không có dấu phẩy, thêm ví dụ thứ hai (có từ chỉ mức chắc chắn và phủ định). Bộ kiểm tra A đọc đúng cả hai ví dụ. Temperature giữ 0,7.
+- Prompt cuối cùng sẽ được ghi ở RULES mục 16 kèm tag mới trước khi chạy bất kỳ metric nào trên held-out (guard chặn cho đến khi đó).
