@@ -111,7 +111,9 @@ def build_stages() -> dict[str, Stage]:
     gen = _gen_loads()
     bench_e5 = " ".join(m.split(".", 1)[1] for m in e5)
     st = [
-        Stage("smoke", (f"{gpu_only} bash scripts/gpu_queue_A.sh bench",), ("bench",), ANY_GPU,
+        # JUDGE profiles only: judges.main is served in bf16 on the E5 GPU family (R2, R8); the bench must run where
+        # the held-out judge runs will
+        Stage("smoke", (f"{gpu_only} bash scripts/gpu_queue_A.sh bench",), ("bench",), JUDGE,
               models=("judges.main",), hours=(0.5, 1.0),
               note="bench of the main judge on dev pilot pairs only -> outputs/bench/ (speed, GPU-hour estimate)"),
         # METR-09 item 3: every E5 backbone loads and answers on the E5 GPU family before E5 (the e5 / e9_backbones

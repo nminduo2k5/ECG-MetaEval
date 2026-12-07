@@ -369,3 +369,23 @@ def test_locks_of_held_out_stages(tmp_path):
     run("commit", "-q", "-m", "lock")
     assert S.uncommitted_locks("rubrics_main", repo) == []
     assert S.uncommitted_locks("transfer_crimson", repo) == ["env/lock-crimson.txt (missing)"]
+
+
+
+def test_every_stage_profile_can_serve_its_models():
+    """A stage may only list profiles on which runtime.check_serve accepts every model it serves; otherwise pack
+    accepts it and preflight refuses it on the GPU (the 07/12 smoke-on-T4 failure)."""
+    from ecgmeta.runtime import RefusedCombo, check_serve
+
+    bad = []
+    for name, st in S.STAGES.items():
+        for prof in st.profiles:
+            for m in st.models:
+                section, key = m.split(".", 1)
+                try:
+                    # as on the GPU; an h100 profile is legal only when the whole of E5 moves (ECGMETA_E5_GPU_FAMILY)
+                    env = {"ECGMETA_E5_GPU_FAMILY": "h100"} if prof == "colab_h100" else {}
+                    check_serve(section, key, prof, vllm_version="0.32.0", visible_gpus=None, env=env)
+                except RefusedCombo as e:
+                    bad.append(f"{name} on {prof}: {m}: {e.reasons[0]}")
+    assert not bad, bad
