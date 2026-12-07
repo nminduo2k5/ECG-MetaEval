@@ -243,11 +243,12 @@ def merge_rewrites(pending: pd.DataFrame, rewrite_dir: Path) -> pd.DataFrame:
     """Attach rewritten C+/C- to the pending rows. A rewrite is used only if it was made from exactly this
     row's source text (src_hash), so outputs of an earlier generation (e.g. the pilot) are never reused."""
     from ..io_utils import read_jsonl_dir
-    from .rewrite import src_hash
+    from .rewrite import prompt_hash, src_hash
 
+    ph = prompt_hash()                    # rows of an earlier rewrite prompt (no or another prompt_hash) are ignored
     latest: dict[tuple[str, str, str], dict] = {}
     for row in read_jsonl_dir(rewrite_dir):
-        if row.get("output") and row.get("src_hash"):
+        if row.get("output") and row.get("src_hash") and row.get("prompt_hash") == ph:
             latest[(row["triple_id"], row["which"], row["src_hash"])] = row
     t = pending.copy()
     pos = [latest.get((tid, "Cpos", src_hash(s)), {}) for tid, s in zip(t["triple_id"], t["Cpos_src"])]

@@ -35,19 +35,23 @@ def _write_splits(records: dict) -> None:
 
 
 def _fake_rewrites(pending: pd.DataFrame) -> None:
-    from ecgmeta.ecgerr.rewrite import src_hash
+    from ecgmeta.ecgerr.rewrite import prompt_hash, src_hash
 
+    ph = prompt_hash()
     rows = []
     for r in pending.itertuples(index=False):
         for which, src in (("Cpos", r.Cpos_src), ("Cneg", r.Cneg_src)):
-            rows.append({"triple_id": r.triple_id, "which": which, "src_hash": src_hash(src), "model": "fake",
+            rows.append({"triple_id": r.triple_id, "which": which, "src_hash": src_hash(src), "prompt_hash": ph, "model": "fake",
                          "role": r.rewrite_role, "output": src.replace(". ", ".  "), "ok": True})
     write_jsonl(timestamped(PATHS.ecgerr_dir / "rewrites"), rows)
     # a stale rewrite for the same triple_id but another source text must be ignored
     r0 = pending.iloc[0]
     write_jsonl(timestamped(PATHS.ecgerr_dir / "rewrites"),
                 [{"triple_id": r0["triple_id"], "which": "Cpos", "src_hash": "stale", "model": "fake", "role": "main",
-                  "output": "Atrial flutter.", "ok": True}])
+                  "prompt_hash": ph, "output": "Atrial flutter.", "ok": True},
+                 # the right source text, but written with an earlier rewrite prompt: ignored too
+                 {"triple_id": r0["triple_id"], "which": "Cpos", "src_hash": src_hash(r0["Cpos_src"]),
+                  "prompt_hash": "oldprmpt", "model": "fake", "role": "main", "output": "Atrial flutter.", "ok": True}])
 
 
 @pytest.fixture

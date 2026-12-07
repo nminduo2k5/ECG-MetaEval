@@ -28,6 +28,12 @@ def src_hash(text: str) -> str:
     return text_key(text)[:12]
 
 
+def prompt_hash(tpl: str | None = None) -> str:
+    """Hash of the rewrite prompt. Every request key and output row carries it, so rewrites made with an earlier
+    prompt (the 07/12 pilot, RULES §16) are never merged into triples built with the current one."""
+    return text_key(tpl if tpl is not None else load_prompt())[:8]
+
+
 def clean_rewrite(text: str | None) -> str | None:
     """Deterministic clean-up of the model output: drop reasoning, a leading 'Here is ...:' / 'Report:'
     label and wrapping quotes. Content is never changed; checker A decides whether the triple is kept."""
@@ -44,6 +50,7 @@ def clean_rewrite(text: str | None) -> str | None:
 def build_requests(pending: pd.DataFrame, role: str) -> list[Request]:
     cfg = models()["rewriters"][role]
     tpl = load_prompt()
+    ph = prompt_hash(tpl)
     seed = int(experiments()["seeds"]["rewrite"])
     reqs = []
     sub = pending[pending["rewrite_role"] == role]
@@ -51,10 +58,11 @@ def build_requests(pending: pd.DataFrame, role: str) -> list[Request]:
         for which, src in (("Cpos", r.Cpos_src), ("Cneg", r.Cneg_src)):
             h = src_hash(src)
             reqs.append(Request(
-                key=f"{r.triple_id}|{which}|{h}",
+                key=f"{r.triple_id}|{which}|{h}|{ph}",
                 messages=[{"role": "user", "content": tpl.replace("{text}", src)}],
                 temperature=float(cfg["temperature"]), max_tokens=int(cfg["max_tokens"]), seed=seed,
-                meta={"triple_id": r.triple_id, "which": which, "role": role, "hf_id": cfg["hf_id"], "src_hash": h},
+                meta={"triple_id": r.triple_id, "which": which, "role": role, "hf_id": cfg["hf_id"], "src_hash": h,
+                      "prompt_hash": ph},
             ))
     return reqs
 
@@ -83,7 +91,7 @@ def run_rewrite(pending_path: Path, role: str, base_url: str) -> Path | None:
         row = got.get(rq.key)
         text = clean_rewrite(row["output"]) if row else None
         out_rows.append({"triple_id": rq.meta["triple_id"], "which": rq.meta["which"], "src_hash": rq.meta["src_hash"],
-                         "model": cfg["hf_id"], "role": role, "output": text, "ok": bool(text)})
+                         "prompt_hash": rq.meta["prompt_hash"], "model": cfg["hf_id"], "role": role, "output": text, "ok": bool(text)})
     out_path = timestamped(PATHS.ecgerr_dir / "rewrites")
     write_jsonl(out_path, out_rows)
     n_ok = sum(r["ok"] for r in out_rows)

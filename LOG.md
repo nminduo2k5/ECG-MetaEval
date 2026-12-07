@@ -365,3 +365,13 @@ Mỗi ngày ghi ngắn ba mục: đã làm gì, gặp gì, quyết định gì (
 - Người dùng đồng ý; đã gắn tag `rules-frozen` tối 06/12/2026 tại commit c56d416, bằng `python scripts/04_freeze_rules.py --commit`. Sớm hơn ngày "dự kiến 07/12/2026" ghi ở RULES.md mục 16; ngày thật là 06/12/2026. RULES.md đã khóa nên không sửa dòng đó.
 - Đăng ký OSF: gửi lúc 20:49:45 ngày 06/12/2026, mẫu Open-Ended Registration (OSF Registries), giấy phép CC-BY 4.0, kèm `rules_bundle_20261206.zip` và `RULES.md`. Mức hiểu biết về dữ liệu: "Authors' limited observation of the data could not influence their analysis decisions", phần tóm tắt nói rõ đã xem gì (dữ liệu đầu vào, pilot dev) và dữ liệu kết quả chưa tồn tại. Đã kiểm trang bản đăng ký: đủ Summary, mức hiểu biết về dữ liệu, 2 file (RULES.md, rules_bundle_20261206.zip), giấy phép CC-BY 4.0, embargo đến 31/01/2027. Ngày đăng ký: 06/12/2026 20:49. Link: https://osf.io/dmu3e (giữ kín đến 31/01/2027). DOI: chưa cấp (ô trống), ghi vào đây khi có.
 - Từ giờ được chạy metric trên ECG held-out.
+
+## 07/12/2026: pilot LLM viết lại, sửa prompt, tái cố định quy tắc
+
+- Kaggle 2×T4: `rewrite_pilot` chạy xong (Llama-3.1-8B 290 bản, Mistral-7B 40 bản), khoảng 3 bản/giây.
+- `07_ecgerr.py finalize --tag _pilot`: bộ kiểm tra A giữ 0–8% phần LLM mỗi ô; template và ngân hàng câu 100%. Lý do bị loại: số đo không đọc được 295 lần, chẩn đoán không nhận ra 379, LLM tự thêm chẩn đoán 205, đổi mức chắc chắn 92.
+- Người dùng chọn sửa prompt trên dev (RULES mục 16, tag `rules-frozen-20261207`). Prompt mới có ví dụ; bộ kiểm tra A đọc ví dụ đúng (cùng nội dung với bản gốc).
+- Code: mỗi bản viết lại mang `prompt_hash`; `merge_rewrites` bỏ bản của prompt khác.
+- Sửa thêm trong ngày: `smoke` chỉ chạy trên A100 (judge chính bf16); file gói chuyển đổi đuôi thành `.tar.gz.bin` (Kaggle tự giải nén `.tar.gz`); preflight kiểm quyền tải mô hình bị khóa (`auth_check`).
+- Repo đã lên GitHub (private): https://github.com/nminduo2k5/ECG-MetaEval.
+- Tiếp: chạy lại `rewrite_pilot` với prompt mới; đạt ≥ 80% mỗi ô thì chạy `rewrite`.

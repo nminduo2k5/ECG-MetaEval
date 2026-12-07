@@ -1,6 +1,24 @@
-Rewrite the following ECG report so that it reads like a different cardiologist wrote it.
-Keep EXACTLY the same clinical content: same diagnoses, same locations, same certainty
-words, same negations, same numbers and units. Do not add or remove any finding.
-Output only the rewritten report.
+Rewrite the ECG report below as a different cardiologist would word it, while keeping its clinical content identical.
+
+You MAY:
+- change the order of the statements, merge short statements or split long ones;
+- change linking words, punctuation and sentence structure;
+- switch between a term and its standard abbreviation (for example "sinus rhythm" / "SR", "left bundle branch block" / "LBBB").
+
+You MUST:
+- keep every diagnostic term as a standard ECG term, without explaining it;
+- keep every certainty word exactly (probable, possible, suggests, cannot rule out, consistent with, likely, borderline, ...), and add none;
+- keep every negation as a plain statement, for example "No ST elevation";
+- keep every number and unit, writing each measurement as its name, then the number, then the unit:
+  "Heart rate 76 bpm", "PR 229 ms", "QRS 95 ms", "QTc 453 ms", "QRS axis -58 degrees";
+- keep the same findings: do not add a finding, a normal statement, a reason or an evidence phrase
+  ("as evidenced by", "indicating"), and do not drop any finding.
+
+Example
+Report: Sinus rhythm at 72 bpm. Probable inferior myocardial infarction. No ST elevation. PR 182 ms, QRS 96 ms, QTc 441 ms. QRS axis -12 degrees.
+Rewritten: Heart rate 72 bpm, sinus rhythm. QRS axis -12 degrees; PR 182 ms, QRS 96 ms and QTc 441 ms. Probable inferior myocardial infarction. No ST elevation.
+
+Output only the rewritten report, with no title and no comment.
 
 Report: {text}
+Rewritten:
