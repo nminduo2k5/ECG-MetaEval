@@ -154,7 +154,7 @@ File khóa của chúng (`kaggle.json`, `rclone.conf`) nằm trong thư mục ng
   bằng `state assemble` (mục 9), `--target` là thư mục `<stage>` vừa giải nén.
 - Kaggle, tải lên: kaggle.com → Datasets → New Dataset → kéo các file trong `<transfer>` vào (bundle, các tar,
   `MANIFEST.json`) → tên `ecgmeta-transfer` → để **Private** → Create. Lần sau: trang dataset → New Version → tải
-  file mới. Sau khi tải, mở trang dataset và xem các file `.tar.gz` và `.bundle` vẫn còn nguyên tên. Nếu thiếu, notebook
+  file mới. Sau khi tải, mở trang dataset và xem các file `.tar.gz.bin` và `.bundle` vẫn còn nguyên tên (đuôi `.bin` để Kaggle không tự giải nén). Nếu thiếu, notebook
   sẽ dừng với mã 11 (sha256 sai hoặc thiếu file).
 - Kaggle, tải về: trang notebook → tab Output của version đã lưu → Download. Giải nén vào `H:/incoming/<stage>`.
 
@@ -165,7 +165,7 @@ Nhắc lại: cây git phải sạch và đã commit (đầu tài liệu).
 ```bash
 PYTHONPATH=src python -m ecgmeta.stages inputs rubrics_main --missing    # thiếu gì thì làm bước CPU trước
 PYTHONPATH=src python scripts/pack_for_gpu.py --stages rubrics_main judge_tune
-#   -> H:/ecg_metaval_transfer/<transfer>/{code_<sha7>.bundle, inputs_<stage>_<sha7>.tar.gz, MANIFEST.json}
+#   -> H:/ecg_metaval_transfer/<transfer>/{code_<sha7>.bundle, inputs_<stage>_<sha7>.tar.gz.bin, MANIFEST.json}
 PYTHONPATH=src python scripts/pack_for_gpu.py --stages gen_e7 --kaggle-dataset <user>/ecgmeta-transfer
 ```
 
@@ -175,7 +175,7 @@ PYTHONPATH=src python scripts/pack_for_gpu.py --stages gen_e7 --kaggle-dataset <
 - Mã đi bằng **git bundle** (`code_<sha7>.bundle`: mọi nhánh và tag). Notebook kiểm sha256 của bundle, `git clone` từ nó
   rồi checkout đúng commit. Vừa tạo tag mới (vd. `rules-frozen`) thì đóng gói lại: bundle cũ thiếu tag sẽ được đóng lại,
   nhớ tải lại cả bundle lẫn `MANIFEST.json`.
-- Dữ liệu (`outputs/pairs.parquet`, bản ghi PTB-XL, ...) không có trong git: chúng đi trong `inputs_<stage>_<sha7>.tar.gz`.
+- Dữ liệu (`outputs/pairs.parquet`, bản ghi PTB-XL, ...) không có trong git: chúng đi trong `inputs_<stage>_<sha7>.tar.gz.bin`.
   Dựng lại dữ liệu cùng commit (vd. `10_build_pairs.py` sau khi sinh E7) thì `pack_for_gpu.py` từ chối dùng lại tar cũ:
   đóng vào thư mục mới bằng `--out <thư mục khác>`.
 - Danh sách tập con (`splits/eval5000.csv`, `splits/dev_tuning.csv`, `splits/e5_medgemma.csv`, `splits/e9.csv`) phải

@@ -37,6 +37,8 @@ if str(REPO / "src") not in sys.path:
 
 PUSH_EVERY_S = {"colab": 600.0, "kaggle": 1800.0, "local": 600.0}
 BIG_CANDIDATES = {"kaggle": ["/kaggle/temp", "/kaggle/tmp", "/tmp"], "colab": ["/content"], "local": ["."]}
+# gzip tars end in .bin: Kaggle (and some Drive clients) unpack an uploaded .tar.gz, which breaks the sha256 check
+ARCHIVE_EXT = ".tar.gz.bin"
 STATE_DEFAULT = {"kaggle": "/kaggle/working/state", "colab": "/content/state"}
 COLAB_DRIVE_STATE = "/content/drive/MyDrive/ecgmeta/state"
 
@@ -151,8 +153,8 @@ def cmd_run(a) -> int:
     if head_commit() != man["commit"]:
         log(f"STOP: repo HEAD {head_commit()[:12]} != MANIFEST commit {man['commit'][:12]}")
         return 10
-    names = [f"inputs_{a.stage}_{man['sha7']}.tar.gz"]
-    st_arch = f"state_{a.stage}_{man['sha7']}.tar.gz"
+    names = [f"inputs_{a.stage}_{man['sha7']}{ARCHIVE_EXT}"]
+    st_arch = f"state_{a.stage}_{man['sha7']}{ARCHIVE_EXT}"
     if st_arch in (man.get("files") or {}):
         names.append(st_arch)
     bad = verify_files(tdir, man, names)

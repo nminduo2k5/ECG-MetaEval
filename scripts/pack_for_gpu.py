@@ -6,9 +6,9 @@
 
 Kết quả: <out>/<YYYYmmdd>_<sha7>/
     code_<sha7>.bundle              git bundle --all (mọi nhánh, mọi tag), đã `git bundle verify`
-    inputs_<stage>_<sha7>.tar.gz    file đầu vào của stage (src/ecgmeta/stages.py; đường dẫn theo gốc repo, dữ liệu
+    inputs_<stage>_<sha7>.tar.gz.bin  file đầu vào của stage (src/ecgmeta/stages.py; đường dẫn theo gốc repo, dữ liệu
                                     dưới data/...; đường dẫn PTB-XL+ đọc từ configs/ptbxl_plus_columns.yaml)
-    state_<stage>_<sha7>.tar.gz     (--with-state) output thô canonical của stage ở nhà
+    state_<stage>_<sha7>.tar.gz.bin   (--with-state) output thô canonical của stage ở nhà
     MANIFEST.json                   transfer, commit (notebook lấy EXPECT_COMMIT từ đây), tags, sha256 + byte từng
                                     file, stage, danh sách file trọng số của mỗi mô hình (hf_pin.select_files: chỉ đọc
                                     metadata Hugging Face, không tải) để preflight tính chỗ đĩa
@@ -41,6 +41,9 @@ from ecgmeta.config import REPO_ROOT, models
 DEFAULT_OUT = "H:/ecg_metaval_transfer"
 TAGS = (S.RULES_TAG, S.JUDGE_TAG)
 
+
+# gzip tars end in .bin: Kaggle unpacks an uploaded .tar.gz, which breaks the sha256 check (notebook_main exit 11)
+ARCHIVE_EXT = ".tar.gz.bin"
 
 def git(*args: str, check: bool = True) -> str:
     out = subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8",
@@ -203,11 +206,11 @@ def main() -> int:
         untracked = S.untracked_files(st)
         if untracked:
             raise SystemExit(f"stage {st}: danh sách tập con phải được commit (đóng băng cùng tag): {untracked}")
-        plan[f"inputs_{st}_{sha7}.tar.gz"] = present
+        plan[f"inputs_{st}_{sha7}{ARCHIVE_EXT}"] = present
         for w in pack_warnings(S.get_stage(st)):
             print(f"[cảnh báo] {st}: {w}")
     for st in a.with_state:
-        plan[f"state_{st}_{sha7}.tar.gz"] = state_files(S.get_stage(st))
+        plan[f"state_{st}_{sha7}{ARCHIVE_EXT}"] = state_files(S.get_stage(st))
     need = sum(S._abs(r).stat().st_size for files in plan.values() for r in files)
     free = shutil.disk_usage(drive).free
     if free < 2 * need:
@@ -243,7 +246,7 @@ def main() -> int:
     stages = dict(old.get("stages") or {})
     for st in a.stages:
         s = S.get_stage(st)
-        stages[st] = {"archive": f"inputs_{st}_{sha7}.tar.gz", "n_inputs": len(plan[f"inputs_{st}_{sha7}.tar.gz"]),
+        stages[st] = {"archive": f"inputs_{st}_{sha7}{ARCHIVE_EXT}", "n_inputs": len(plan[f"inputs_{st}_{sha7}{ARCHIVE_EXT}"]),
                       "needs_tags": list(s.needs_tags), "profiles": list(s.profiles), "hours": list(s.hours),
                       "state_dirs": list(s.state_dirs),
                       "models": [] if a.no_resolve_models else resolve_model_files(s)}

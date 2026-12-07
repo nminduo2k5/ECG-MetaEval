@@ -577,3 +577,10 @@ def test_runbook_names_only_real_scripts_stages_and_flags():
                    "09_generate_reports.py collect", "10_build_pairs.py", "env/lock-gpu.txt", "BENCH_MODELS",
                    "kaggle.json", "rclone"):
         assert needle in doc, needle
+
+
+
+def test_archive_names_survive_kaggle_upload():
+    """Kaggle unpacks an uploaded .tar.gz; pack and notebook_main must agree on a name it leaves alone."""
+    pk, nm = _script("pack_for_gpu.py"), _script("notebook_main.py")
+    assert pk.ARCHIVE_EXT == nm.ARCHIVE_EXT and not pk.ARCHIVE_EXT.endswith((".gz", ".tgz", ".zip", ".tar"))

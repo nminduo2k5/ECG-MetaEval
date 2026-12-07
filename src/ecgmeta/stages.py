@@ -1,7 +1,7 @@
 """GPU stages on Colab / Kaggle (infra plan §3-4, §6) and persistence of a session's state.
 
 One registry (`STAGES`) feeds every tool, so they never disagree:
-* scripts/pack_for_gpu.py  -> which input files go into inputs_<stage>_<sha7>.tar.gz
+* scripts/pack_for_gpu.py  -> which input files go into inputs_<stage>_<sha7>.tar.gz.bin
 * scripts/preflight.py     -> which GPU profiles, git tags, inputs and models a stage needs
 * scripts/run_stage.sh     -> which commands run (`python -m ecgmeta.stages commands <stage>`)
 * scripts/sync_home.py     -> which tags an output synced home must descend from
